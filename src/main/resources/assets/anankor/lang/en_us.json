@@ -1,0 +1,13 @@
+{
+  "itemGroup.anankor": "Example Mod Tab",
+  "block.anankor.example_block": "Example Block",
+  "item.anankor.example_item": "Example Item",
+
+  "anankor.configuration.title": "anankor Configs",
+  "anankor.configuration.section.anankor.common.toml": "anankor Configs",
+  "anankor.configuration.section.anankor.common.toml.title": "anankor Configs",
+  "anankor.configuration.items": "Item List",
+  "anankor.configuration.logDirtBlock": "Log Dirt Block",
+  "anankor.configuration.magicNumberIntroduction": "Magic Number Text",
+  "anankor.configuration.magicNumber": "Magic Number"
+}
