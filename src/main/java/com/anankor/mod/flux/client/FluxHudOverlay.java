@@ -29,31 +29,58 @@ import java.util.Optional;
 @EventBusSubscriber(modid = anankor.MODID, value = Dist.CLIENT)
 public final class FluxHudOverlay {
     private static final Identifier FLUX_HUD_ID = Identifier.fromNamespaceAndPath(anankor.MODID, "flux_hud");
-    private static final Identifier BAR_FRAME_TEXTURE = Identifier.fromNamespaceAndPath(
-            anankor.MODID, "textures/gui/flux/flux_bar_frame.png");
     private static final Identifier BAR_FILL_TEXTURE = Identifier.fromNamespaceAndPath(
             anankor.MODID, "textures/gui/flux/flux_bar_fill.png");
     private static final Identifier NONE_ICON_TEXTURE = Identifier.fromNamespaceAndPath(
             anankor.MODID, "textures/gui/flux/flux_icon_none.png");
 
+    private static final Map<Nature, Identifier> NATURE_FRAMES = new EnumMap<>(Nature.class);
+    private static final Map<Nature, Identifier> NATURE_CRESTS = new EnumMap<>(Nature.class);
     private static final Map<Nature, Identifier> NATURE_ICONS = new EnumMap<>(Nature.class);
 
     static {
         for (Nature nature : Nature.values()) {
+            String id = nature.getId();
+            NATURE_FRAMES.put(nature, Identifier.fromNamespaceAndPath(
+                    anankor.MODID, "textures/gui/flux/flux_bar_frame_" + id + ".png"));
+            NATURE_CRESTS.put(nature, Identifier.fromNamespaceAndPath(
+                    anankor.MODID, "textures/gui/flux/flux_bar_crest_" + id + ".png"));
             NATURE_ICONS.put(nature, Identifier.fromNamespaceAndPath(
-                    anankor.MODID, "textures/gui/flux/flux_icon_" + nature.getId() + ".png"));
+                    anankor.MODID, "textures/gui/flux/flux_icon_" + id + ".png"));
         }
     }
 
     private static final int HUD_X = 10;
     private static final int HUD_Y = 10;
-    private static final int ICON_SIZE = 12;
-    private static final int FRAME_WIDTH = 104;
-    private static final int FRAME_HEIGHT = 14;
-    private static final int FILL_WIDTH = 100;
-    private static final int FILL_HEIGHT = 8;
-    private static final int FILL_OFFSET_X = 2;
-    private static final int FILL_OFFSET_Y = 3;
+
+    private static final int ICON_DRAW_SIZE = 16;
+    private static final int ICON_SRC_SIZE = 32;
+    private static final int ICON_TEX_SIZE = 32;
+
+    private static final int FRAME_DRAW_WIDTH = 156;
+    private static final int FRAME_DRAW_HEIGHT = 22;
+    private static final int FRAME_SRC_WIDTH = 312;
+    private static final int FRAME_SRC_HEIGHT = 44;
+    private static final int FRAME_TEX_WIDTH = 512;
+    private static final int FRAME_TEX_HEIGHT = 64;
+
+    private static final int FILL_DRAW_WIDTH = 110;
+    private static final int FILL_DRAW_HEIGHT = 5;
+    private static final int FILL_SRC_WIDTH = 220;
+    private static final int FILL_SRC_HEIGHT = 10;
+    private static final int FILL_TEX_WIDTH = 256;
+    private static final int FILL_TEX_HEIGHT = 16;
+    private static final int FILL_OFFSET_X = 23;
+    private static final int FILL_OFFSET_Y = 12;
+
+    private static final int CREST_DRAW_WIDTH = 24;
+    private static final int CREST_DRAW_HEIGHT = 16;
+    private static final int CREST_SRC_WIDTH = 48;
+    private static final int CREST_SRC_HEIGHT = 32;
+    private static final int CREST_TEX_WIDTH = 64;
+    private static final int CREST_TEX_HEIGHT = 32;
+    private static final int CREST_OFFSET_X = 66;
+    private static final int CREST_OFFSET_Y = 0;
 
     private static float displayedRatio = -1.0f;
     private static float trailingRatio = -1.0f;
@@ -75,7 +102,8 @@ public final class FluxHudOverlay {
         }
 
         PlayerFluxData flux = FluxApi.getData(minecraft.player);
-        Optional<Nature> nature = minecraft.player.getData(NatureAttachments.PLAYER_NATURE).primaryNature();
+        Optional<Nature> natureOpt = minecraft.player.getData(NatureAttachments.PLAYER_NATURE).primaryNature();
+        Nature nature = natureOpt.orElse(null);
 
         float maxFlux = flux.maxFlux();
         float currentFlux = flux.currentFlux();
@@ -106,45 +134,102 @@ public final class FluxHudOverlay {
             }
         }
 
-        int iconX = HUD_X;
-        int iconY = HUD_Y;
-        Identifier iconTexture = nature.map(NATURE_ICONS::get).orElse(NONE_ICON_TEXTURE);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, iconTexture, iconX, iconY, 0.0f, 0.0f,
-                ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE, 0xFFFFFFFF);
+        Identifier iconTexture = nature != null ? NATURE_ICONS.get(nature) : NONE_ICON_TEXTURE;
+        graphics.blit(
+                RenderPipelines.GUI_TEXTURED,
+                iconTexture,
+                HUD_X,
+                HUD_Y,
+                0.0f,
+                0.0f,
+                ICON_DRAW_SIZE,
+                ICON_DRAW_SIZE,
+                ICON_SRC_SIZE,
+                ICON_SRC_SIZE,
+                ICON_TEX_SIZE,
+                ICON_TEX_SIZE,
+                0xFFFFFFFF
+        );
 
         Font font = minecraft.font;
         String valueText = Math.round(currentFlux) + " / " + Math.round(maxFlux);
-        int textX = iconX + ICON_SIZE + 5;
-        int textY = iconY + 2;
-        int textColor = getTextColor(nature.orElse(null));
-        graphics.text(font, valueText, textX, textY, textColor, true);
+        graphics.text(font, valueText, HUD_X + 21, HUD_Y + 4, getTextColor(nature), true);
 
         int barX = HUD_X;
-        int barY = HUD_Y + ICON_SIZE + 3;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, BAR_FRAME_TEXTURE, barX, barY, 0.0f, 0.0f,
-                FRAME_WIDTH, FRAME_HEIGHT, FRAME_WIDTH, FRAME_HEIGHT, 0xFFFFFFFF);
-
+        int barY = HUD_Y + 20;
         int innerX = barX + FILL_OFFSET_X;
         int innerY = barY + FILL_OFFSET_Y;
 
-        int trailingWidth = Mth.clamp(Math.round(trailingRatio * FILL_WIDTH), 0, FILL_WIDTH);
-        int fillWidth = Mth.clamp(Math.round(displayedRatio * FILL_WIDTH), 0, FILL_WIDTH);
+        if (nature != null) {
+            graphics.fill(innerX, barY + 11, innerX + FILL_DRAW_WIDTH, barY + 18, 0xCC0B0910);
+            graphics.blit(
+                    RenderPipelines.GUI_TEXTURED,
+                    NATURE_FRAMES.get(nature),
+                    barX,
+                    barY,
+                    0.0f,
+                    0.0f,
+                    FRAME_DRAW_WIDTH,
+                    FRAME_DRAW_HEIGHT,
+                    FRAME_SRC_WIDTH,
+                    FRAME_SRC_HEIGHT,
+                    FRAME_TEX_WIDTH,
+                    FRAME_TEX_HEIGHT,
+                    0xFFFFFFFF
+            );
+        } else {
+            graphics.fill(innerX - 2, innerY - 2, innerX + FILL_DRAW_WIDTH + 2, innerY + FILL_DRAW_HEIGHT + 2, 0xCC1E242B);
+            graphics.fill(innerX - 1, innerY - 1, innerX + FILL_DRAW_WIDTH + 1, innerY + FILL_DRAW_HEIGHT + 1, 0xFF0E1216);
+        }
+
+        int trailingWidth = Mth.clamp(Math.round(trailingRatio * FILL_DRAW_WIDTH), 0, FILL_DRAW_WIDTH);
+        int fillWidth = Mth.clamp(Math.round(displayedRatio * FILL_DRAW_WIDTH), 0, FILL_DRAW_WIDTH);
 
         if (trailingWidth > fillWidth) {
-            int trailColor = getTrailingColor(nature.orElse(null));
-            graphics.fill(innerX + fillWidth, innerY, innerX + trailingWidth, innerY + FILL_HEIGHT, trailColor);
+            graphics.fill(innerX + fillWidth, innerY, innerX + trailingWidth, innerY + FILL_DRAW_HEIGHT, getTrailingColor(nature));
         }
 
         if (fillWidth > 0) {
-            int fillTint = getFillTint(nature.orElse(null), targetRatio, nowNanos);
-            graphics.enableScissor(innerX, innerY, innerX + fillWidth, innerY + FILL_HEIGHT);
-            graphics.blit(RenderPipelines.GUI_TEXTURED, BAR_FILL_TEXTURE, innerX, innerY, 0.0f, 0.0f,
-                    FILL_WIDTH, FILL_HEIGHT, FILL_WIDTH, FILL_HEIGHT, fillTint);
+            int fillTint = getFillTint(nature, targetRatio, nowNanos);
+            graphics.enableScissor(innerX, innerY, innerX + fillWidth, innerY + FILL_DRAW_HEIGHT);
+            graphics.blit(
+                    RenderPipelines.GUI_TEXTURED,
+                    BAR_FILL_TEXTURE,
+                    innerX,
+                    innerY,
+                    0.0f,
+                    0.0f,
+                    FILL_DRAW_WIDTH,
+                    FILL_DRAW_HEIGHT,
+                    FILL_SRC_WIDTH,
+                    FILL_SRC_HEIGHT,
+                    FILL_TEX_WIDTH,
+                    FILL_TEX_HEIGHT,
+                    fillTint
+            );
             graphics.disableScissor();
 
-            if (Math.abs(displayedRatio - targetRatio) > 0.004f && fillWidth < FILL_WIDTH) {
-                graphics.fill(innerX + fillWidth - 1, innerY, innerX + fillWidth, innerY + FILL_HEIGHT, 0xCCFFFFFF);
+            if (Math.abs(displayedRatio - targetRatio) > 0.004f && fillWidth < FILL_DRAW_WIDTH) {
+                graphics.fill(innerX + fillWidth - 1, innerY, innerX + fillWidth, innerY + FILL_DRAW_HEIGHT, 0xCCFFFFFF);
             }
+        }
+
+        if (nature != null) {
+            graphics.blit(
+                    RenderPipelines.GUI_TEXTURED,
+                    NATURE_CRESTS.get(nature),
+                    barX + CREST_OFFSET_X,
+                    barY + CREST_OFFSET_Y,
+                    0.0f,
+                    0.0f,
+                    CREST_DRAW_WIDTH,
+                    CREST_DRAW_HEIGHT,
+                    CREST_SRC_WIDTH,
+                    CREST_SRC_HEIGHT,
+                    CREST_TEX_WIDTH,
+                    CREST_TEX_HEIGHT,
+                    0xFFFFFFFF
+            );
         }
     }
 
