@@ -2,6 +2,7 @@ package com.anankor.mod.debug;
 
 import com.anankor.mod.anankor;
 import com.anankor.mod.ability.FireballAbility;
+import com.anankor.mod.ability.StoneGuardAbility;
 import com.anankor.mod.ability.WaterWhipAbility;
 import com.anankor.mod.flux.FluxApi;
 import com.anankor.mod.flux.PlayerFluxData;
@@ -169,6 +170,7 @@ public final class AnankorDebugCommands {
         ServerPlayer player = source.getPlayerOrException();
         FireballAbility.clearCooldown(player);
         WaterWhipAbility.clearCooldown(player);
+        StoneGuardAbility.clearCooldown(player);
         source.sendSuccess(() -> Component.literal("Cleared all ability cooldowns."), false);
         return Command.SINGLE_SUCCESS;
     }
@@ -179,21 +181,29 @@ public final class AnankorDebugCommands {
         PlayerFluxData fluxData = FluxApi.getData(player);
         int fireballCd = FireballAbility.getRemainingCooldownTicks(player);
         int waterWhipCd = WaterWhipAbility.getRemainingCooldownTicks(player);
+        int stoneGuardCd = StoneGuardAbility.getRemainingCooldownTicks(player);
+        int stoneGuardActive = StoneGuardAbility.getRemainingActiveTicks(player);
 
         Component natureComponent = natureData.primaryNature()
                 .<Component>map(n -> Component.translatable(n.getTranslationKey()))
                 .orElse(Component.literal("Unassigned"));
+
+        String stoneGuardDuration = stoneGuardActive > 0
+                ? String.format(Locale.ROOT, "%dt (%.1fs)", stoneGuardActive, stoneGuardActive / 20.0F)
+                : "Inactive";
 
         source.sendSuccess(
                 () -> Component.literal("Anankor Status | Nature: ")
                         .append(natureComponent)
                         .append(String.format(
                                 Locale.ROOT,
-                                " | Flux: %.1f / %.1f | Fireball: %s | Water Whip: %s",
+                                " | Flux: %.1f / %.1f | Fireball: %s | Water Whip: %s | Stone Guard: %s (Active: %s)",
                                 fluxData.currentFlux(),
                                 fluxData.maxFlux(),
                                 formatCooldown(fireballCd),
-                                formatCooldown(waterWhipCd)
+                                formatCooldown(waterWhipCd),
+                                formatCooldown(stoneGuardCd),
+                                stoneGuardDuration
                         )),
                 false
         );

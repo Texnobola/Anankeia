@@ -26,8 +26,10 @@
   "key.anankor.nature_profile": "Open Nature Profile",
   "key.anankor.fireball": "Cast Fireball",
   "key.anankor.water_whip": "Cast Water Whip",
+  "key.anankor.stone_guard": "Cast Stone Guard",
   "entity.anankor.fireball": "Fireball",
   "entity.anankor.water_whip_effect": "Water Whip",
+  "entity.anankor.stone_guard_effect": "Stone Guard",
 
   "screen.anankor.nature_profile.title": "NATURE PROFILE",
   "screen.anankor.nature_profile.assigned_label": "ASSIGNED NATURE",

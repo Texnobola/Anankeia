@@ -36,6 +36,18 @@ public final class AbilityEntities {
                     .updateInterval(1)
     );
 
+    public static final DeferredHolder<EntityType<?>, EntityType<StoneGuardEffectEntity>> STONE_GUARD_EFFECT = ENTITY_TYPES.registerEntityType(
+            "stone_guard_effect",
+            StoneGuardEffectEntity::new,
+            MobCategory.MISC,
+            builder -> builder
+                    .noLootTable()
+                    .noSave()
+                    .sized(0.25F, 0.25F)
+                    .clientTrackingRange(6)
+                    .updateInterval(1)
+    );
+
     private AbilityEntities() {
     }
 }
