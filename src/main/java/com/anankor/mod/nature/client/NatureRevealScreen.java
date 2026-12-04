@@ -39,6 +39,7 @@ public class NatureRevealScreen extends Screen {
     private final Component awakenedText;
     private final List<VoxelCell> titleCells;
     private final int totalGridWidth;
+    private final FireNatureRevealRenderer fireRenderer;
 
     private final Identifier bgTexture;
     private final Identifier blockTexture;
@@ -60,6 +61,7 @@ public class NatureRevealScreen extends Screen {
         this.awakenedText = Component.translatable("screen.anankor.nature_reveal.awakened");
         this.titleCells = VoxelTitleFont.buildCells(natureName);
         this.totalGridWidth = VoxelTitleFont.totalGridWidth(natureName);
+        this.fireRenderer = nature == Nature.FIRE ? new FireNatureRevealRenderer(natureName) : null;
 
         String id = nature.getId();
         this.bgTexture = Identifier.fromNamespaceAndPath(anankor.MODID, "textures/gui/nature/bg_" + id + ".png");
@@ -210,12 +212,16 @@ public class NatureRevealScreen extends Screen {
             return;
         }
 
-        renderPixelEnvironment(graphics, elapsed, masterAlpha);
-        renderEnvironmentalEffects(graphics, elapsed, masterAlpha);
-        renderHeading(graphics, elapsed, masterAlpha);
-        renderNatureCrest(graphics, elapsed, masterAlpha);
-        renderVoxelTitle(graphics, elapsed, masterAlpha);
-        renderAwakenedLine(graphics, elapsed, masterAlpha);
+        if (fireRenderer != null) {
+            fireRenderer.render(graphics, font, width, height, elapsed, masterAlpha, headingText, awakenedText);
+        } else {
+            renderPixelEnvironment(graphics, elapsed, masterAlpha);
+            renderEnvironmentalEffects(graphics, elapsed, masterAlpha);
+            renderHeading(graphics, elapsed, masterAlpha);
+            renderNatureCrest(graphics, elapsed, masterAlpha);
+            renderVoxelTitle(graphics, elapsed, masterAlpha);
+            renderAwakenedLine(graphics, elapsed, masterAlpha);
+        }
 
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
     }
