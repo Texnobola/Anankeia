@@ -20,5 +20,12 @@
   "nature.anankor.dark": "Dark",
 
   "screen.anankor.nature_reveal.heading": "YOUR NATURE",
-  "screen.anankor.nature_reveal.awakened": "YOUR NATURE HAS AWAKENED"
+  "screen.anankor.nature_reveal.awakened": "YOUR NATURE HAS AWAKENED",
+
+  "key.category.anankor.general": "Anankor",
+  "key.anankor.nature_profile": "Open Nature Profile",
+
+  "screen.anankor.nature_profile.title": "NATURE PROFILE",
+  "screen.anankor.nature_profile.assigned_label": "ASSIGNED NATURE",
+  "screen.anankor.nature_profile.unassigned": "No Nature Assigned"
 }
