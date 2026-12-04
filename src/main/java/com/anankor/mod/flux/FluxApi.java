@@ -1,0 +1,90 @@
+package com.anankor.mod.flux;
+
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+
+/**
+ * Public API for querying, consuming, restoring, and modifying player Flux.
+ */
+public final class FluxApi {
+    private FluxApi() {
+    }
+
+    public static PlayerFluxData getData(Player player) {
+        return player.getData(FluxAttachments.PLAYER_FLUX);
+    }
+
+    public static float getCurrentFlux(Player player) {
+        return getData(player).currentFlux();
+    }
+
+    public static float getMaxFlux(Player player) {
+        return getData(player).maxFlux();
+    }
+
+    public static boolean hasFlux(Player player, float amount) {
+        return amount >= 0.0f && getCurrentFlux(player) >= amount;
+    }
+
+    /**
+     * Authoritatively checks and consumes Flux on the server.
+     *
+     * @return true if the player had enough Flux and it was deducted.
+     */
+    public static boolean consumeFlux(ServerPlayer player, float amount) {
+        if (amount < 0.0f) {
+            return false;
+        }
+        if (amount == 0.0f) {
+            return true;
+        }
+        PlayerFluxData current = getData(player);
+        if (current.currentFlux() < amount) {
+            return false;
+        }
+        player.setData(FluxAttachments.PLAYER_FLUX, current.withCurrentFlux(current.currentFlux() - amount));
+        return true;
+    }
+
+    /**
+     * Restores Flux on the server, clamped to the player's maximum Flux.
+     *
+     * @return the actual amount of Flux added.
+     */
+    public static float addFlux(ServerPlayer player, float amount) {
+        if (amount <= 0.0f) {
+            return 0.0f;
+        }
+        PlayerFluxData current = getData(player);
+        if (current.isFull()) {
+            return 0.0f;
+        }
+        PlayerFluxData updated = current.withCurrentFlux(current.currentFlux() + amount);
+        player.setData(FluxAttachments.PLAYER_FLUX, updated);
+        return updated.currentFlux() - current.currentFlux();
+    }
+
+    public static void setCurrentFlux(ServerPlayer player, float amount) {
+        PlayerFluxData current = getData(player);
+        PlayerFluxData updated = current.withCurrentFlux(amount);
+        if (!updated.equals(current)) {
+            player.setData(FluxAttachments.PLAYER_FLUX, updated);
+        }
+    }
+
+    public static void setBaseMaxFlux(ServerPlayer player, float baseMaxFlux) {
+        PlayerFluxData current = getData(player);
+        PlayerFluxData updated = current.withBaseMaxFlux(baseMaxFlux);
+        if (!updated.equals(current)) {
+            player.setData(FluxAttachments.PLAYER_FLUX, updated);
+        }
+    }
+
+    public static void setBonusMaxFlux(ServerPlayer player, float bonusMaxFlux) {
+        PlayerFluxData current = getData(player);
+        PlayerFluxData updated = current.withBonusMaxFlux(bonusMaxFlux);
+        if (!updated.equals(current)) {
+            player.setData(FluxAttachments.PLAYER_FLUX, updated);
+        }
+    }
+}
