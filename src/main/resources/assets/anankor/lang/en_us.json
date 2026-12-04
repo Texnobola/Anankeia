@@ -9,5 +9,13 @@
   "anankor.configuration.items": "Item List",
   "anankor.configuration.logDirtBlock": "Log Dirt Block",
   "anankor.configuration.magicNumberIntroduction": "Magic Number Text",
-  "anankor.configuration.magicNumber": "Magic Number"
+  "anankor.configuration.magicNumber": "Magic Number",
+
+  "nature.anankor.fire": "Fire",
+  "nature.anankor.water": "Water",
+  "nature.anankor.earth": "Earth",
+  "nature.anankor.space": "Space",
+  "nature.anankor.electricity": "Electricity",
+  "nature.anankor.light": "Light",
+  "nature.anankor.dark": "Dark"
 }
