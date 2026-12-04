@@ -60,6 +60,18 @@ public final class AbilityEntities {
                     .updateInterval(1)
     );
 
+    public static final DeferredHolder<EntityType<?>, EntityType<ChainLightningEffectEntity>> CHAIN_LIGHTNING_EFFECT = ENTITY_TYPES.registerEntityType(
+            "chain_lightning_effect",
+            ChainLightningEffectEntity::new,
+            MobCategory.MISC,
+            builder -> builder
+                    .noLootTable()
+                    .noSave()
+                    .sized(0.25F, 0.25F)
+                    .clientTrackingRange(8)
+                    .updateInterval(1)
+    );
+
     private AbilityEntities() {
     }
 }

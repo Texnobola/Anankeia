@@ -28,10 +28,12 @@
   "key.anankor.water_whip": "Cast Water Whip",
   "key.anankor.stone_guard": "Cast Stone Guard",
   "key.anankor.rift_step": "Cast Rift Step",
+  "key.anankor.chain_lightning": "Cast Chain Lightning",
   "entity.anankor.fireball": "Fireball",
   "entity.anankor.water_whip_effect": "Water Whip",
   "entity.anankor.stone_guard_effect": "Stone Guard",
   "entity.anankor.rift_step_effect": "Rift Step",
+  "entity.anankor.chain_lightning_effect": "Chain Lightning",
 
   "screen.anankor.nature_profile.title": "NATURE PROFILE",
   "screen.anankor.nature_profile.assigned_label": "ASSIGNED NATURE",
