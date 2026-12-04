@@ -17,5 +17,8 @@
   "nature.anankor.space": "Space",
   "nature.anankor.electricity": "Electricity",
   "nature.anankor.light": "Light",
-  "nature.anankor.dark": "Dark"
+  "nature.anankor.dark": "Dark",
+
+  "screen.anankor.nature_reveal.heading": "YOUR NATURE",
+  "screen.anankor.nature_reveal.awakened": "YOUR NATURE HAS AWAKENED"
 }
