@@ -187,6 +187,21 @@ public final class StoneGuardAbility {
     }
 
     @SubscribeEvent
+    public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !(player.level() instanceof ServerLevel currentLevel)) {
+            return;
+        }
+        UUID uuid = player.getUUID();
+        ACTIVE_UNTIL_TICK.remove(uuid);
+        ServerLevel fromLevel = currentLevel.getServer().getLevel(event.getFrom());
+        if (fromLevel != null) {
+            cleanupExistingEntity(fromLevel, uuid, false);
+        } else {
+            ACTIVE_EFFECT_ENTITY_IDS.remove(uuid);
+        }
+    }
+
+    @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         COOLDOWN_UNTIL_TICK.clear();
         ACTIVE_UNTIL_TICK.clear();
