@@ -27,6 +27,7 @@
   "key.anankor.fireball": "Cast Fireball",
   "key.anankor.water_whip": "Cast Water Whip",
   "entity.anankor.fireball": "Fireball",
+  "entity.anankor.water_whip_effect": "Water Whip",
 
   "screen.anankor.nature_profile.title": "NATURE PROFILE",
   "screen.anankor.nature_profile.assigned_label": "ASSIGNED NATURE",

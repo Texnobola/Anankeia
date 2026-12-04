@@ -27,9 +27,5 @@ public final class WaterWhipNetwork {
                     }
                 }
         );
-        registrar.playToClient(
-                WaterWhipVisualPayload.TYPE,
-                WaterWhipVisualPayload.STREAM_CODEC
-        );
     }
 }

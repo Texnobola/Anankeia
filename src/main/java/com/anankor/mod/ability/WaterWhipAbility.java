@@ -24,7 +24,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -89,38 +88,12 @@ public final class WaterWhipAbility {
 
         player.swing(InteractionHand.MAIN_HAND, true);
 
-        playCastAudioAndVisuals(player, serverLevel, origin);
+        playCastAudioAndVisuals(player, serverLevel);
         sweepTargets(player, serverLevel, origin, forward);
     }
 
-    private static void playCastAudioAndVisuals(ServerPlayer player, ServerLevel serverLevel, Vec3 origin) {
-        float pitchJitter = (serverLevel.getRandom().nextFloat() - 0.5F) * 0.12F;
-        serverLevel.playSound(
-                null,
-                origin.x,
-                origin.y,
-                origin.z,
-                SoundEvents.TRIDENT_RIPTIDE_1.value(),
-                SoundSource.PLAYERS,
-                0.8F,
-                1.35F + pitchJitter
-        );
-        serverLevel.playSound(
-                null,
-                origin.x,
-                origin.y,
-                origin.z,
-                SoundEvents.PLAYER_SPLASH,
-                SoundSource.PLAYERS,
-                0.55F,
-                1.25F + pitchJitter
-        );
-
-        Vec3 whipOrigin = origin.add(0.0, -0.22, 0.0);
-        PacketDistributor.sendToPlayersTrackingEntityAndSelf(
-                player,
-                new WaterWhipVisualPayload(whipOrigin.x, whipOrigin.y, whipOrigin.z, player.getYRot(), player.getXRot())
-        );
+    private static void playCastAudioAndVisuals(ServerPlayer player, ServerLevel serverLevel) {
+        WaterWhipEffectEntity.spawnForCaster(serverLevel, player);
     }
 
     private static void sweepTargets(ServerPlayer player, ServerLevel serverLevel, Vec3 origin, Vec3 forward) {

@@ -24,6 +24,18 @@ public final class AbilityEntities {
                     .updateInterval(2)
     );
 
+    public static final DeferredHolder<EntityType<?>, EntityType<WaterWhipEffectEntity>> WATER_WHIP_EFFECT = ENTITY_TYPES.registerEntityType(
+            "water_whip_effect",
+            WaterWhipEffectEntity::new,
+            MobCategory.MISC,
+            builder -> builder
+                    .noLootTable()
+                    .noSave()
+                    .sized(0.25F, 0.25F)
+                    .clientTrackingRange(6)
+                    .updateInterval(1)
+    );
+
     private AbilityEntities() {
     }
 }
