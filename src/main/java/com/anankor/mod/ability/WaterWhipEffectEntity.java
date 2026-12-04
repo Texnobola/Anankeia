@@ -30,6 +30,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Temporary visual-only GeckoLib entity representing the Water Whip 3D curved water ribbon.
  * Has no collision or gameplay impact and automatically removes itself once its animation finishes.
+ * Impact bursts and impact sounds are handled exclusively by the server at confirmed hit locations.
  */
 public class WaterWhipEffectEntity extends Entity implements GeoEntity {
     public static final int MAX_LIFETIME_TICKS = 14;
@@ -39,9 +40,9 @@ public class WaterWhipEffectEntity extends Entity implements GeoEntity {
     private static final EntityDataAccessor<Integer> DATA_OWNER_ID =
             SynchedEntityData.defineId(WaterWhipEffectEntity.class, EntityDataSerializers.INT);
 
-    private static final DustParticleOptions CYAN_HIGHLIGHT_DUST = new DustParticleOptions(0x42E6FF, 1.0F);
-    private static final DustParticleOptions FOAM_WHITE_DUST = new DustParticleOptions(0xE6FBFF, 0.9F);
-    private static final DustParticleOptions SPLASH_AQUA_DUST = new DustParticleOptions(0x9EF5FF, 1.25F);
+    private static final DustParticleOptions CYAN_HIGHLIGHT_DUST = new DustParticleOptions(0x42E6FF, 0.95F);
+    private static final DustParticleOptions FOAM_WHITE_DUST = new DustParticleOptions(0xE6FBFF, 0.85F);
+    private static final DustParticleOptions FADE_MIST_DUST = new DustParticleOptions(0x88EAFF, 0.75F);
 
     private final AnimatableInstanceCache animatableCache = GeckoLibUtil.createInstanceCache(this);
     private int age;
@@ -180,27 +181,15 @@ public class WaterWhipEffectEntity extends Entity implements GeoEntity {
                     }
                 }
             }
-            case "secondary_splash" -> {
+            case "fade_trail" -> {
                 for (int i = 0; i < 10; i++) {
-                    double dist = 1.8 + this.random.nextDouble() * 2.4;
-                    Vec3 p = origin.add(forward.scale(dist)).add(right.scale((this.random.nextDouble() - 0.5) * 1.1));
-                    this.level().addParticle(ParticleTypes.SPLASH, p.x, p.y, p.z, right.x * 0.08, 0.06, right.z * 0.08);
-                }
-            }
-            case "impact_splash" -> {
-                Vec3 tipPos = origin.add(forward.scale(4.0)).add(right.scale(0.65));
-                for (int i = 0; i < 18; i++) {
-                    double vx = (this.random.nextDouble() - 0.5) * 0.22;
-                    double vy = 0.04 + this.random.nextDouble() * 0.16;
-                    double vz = (this.random.nextDouble() - 0.5) * 0.22;
-                    this.level().addParticle(ParticleTypes.SPLASH, tipPos.x, tipPos.y, tipPos.z, vx, vy, vz);
-                }
-                for (int i = 0; i < 8; i++) {
-                    double ox = (this.random.nextDouble() - 0.5) * 0.6;
-                    double oy = (this.random.nextDouble() - 0.5) * 0.45;
-                    double oz = (this.random.nextDouble() - 0.5) * 0.6;
-                    this.level().addParticle(SPLASH_AQUA_DUST, tipPos.x + ox, tipPos.y + oy, tipPos.z + oz, 0.0, 0.02, 0.0);
-                    this.level().addParticle(ParticleTypes.BUBBLE_POP, tipPos.x + ox * 0.7, tipPos.y + oy * 0.7, tipPos.z + oz * 0.7, 0.0, 0.03, 0.0);
+                    double dist = 1.6 + this.random.nextDouble() * 2.5;
+                    double lateral = -0.5 + this.random.nextDouble() * 1.4;
+                    Vec3 p = origin.add(forward.scale(dist)).add(right.scale(lateral));
+                    this.level().addParticle(FADE_MIST_DUST, p.x, p.y + (this.random.nextDouble() - 0.5) * 0.25, p.z, 0.0, -0.01, 0.0);
+                    if (i % 2 == 0) {
+                        this.level().addParticle(ParticleTypes.FALLING_WATER, p.x, p.y, p.z, 0.0, -0.03, 0.0);
+                    }
                 }
             }
             default -> {
@@ -225,14 +214,6 @@ public class WaterWhipEffectEntity extends Entity implements GeoEntity {
                     pos.x, pos.y, pos.z,
                     SoundEvents.TRIDENT_RIPTIDE_1.value(), SoundSource.PLAYERS, 0.85F, 1.35F + jitter, false
             );
-            case "splash" -> {
-                Vec3 forward = Vec3.directionFromRotation(this.getXRot(), this.getYRot()).normalize();
-                Vec3 tip = pos.add(forward.scale(3.6));
-                this.level().playLocalSound(
-                        tip.x, tip.y, tip.z,
-                        SoundEvents.PLAYER_SPLASH, SoundSource.PLAYERS, 0.75F, 1.2F + jitter, false
-                );
-            }
             default -> {
             }
         }

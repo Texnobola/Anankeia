@@ -43,9 +43,16 @@ public final class WaterWhipAbility {
     public static final float DAMAGE = 4.0F;
     public static final double KNOCKBACK_STRENGTH = 0.55;
     public static final int SLOW_DURATION_TICKS = 30;
-    public static final int SLOW_AMPLIFIER = 1;
-    private static final double FORWARD_ARC_MIN_DOT = 0.42;
-    private static final DustParticleOptions IMPACT_WATER_DUST = new DustParticleOptions(0x5CE6FF, 1.15F);
+    public static final int SLOW_AMPLIFIER = 0;
+
+    // Matches the ~+/-50 deg swept water ribbon arc plus ribbon edge width
+    private static final double FORWARD_ARC_MIN_DOT = 0.56;
+    private static final double MIN_SWEEP_REACH = 0.25;
+    private static final double VERTICAL_BAND_BASE = 1.05;
+    private static final double VERTICAL_BAND_PER_BLOCK = 0.24;
+
+    private static final DustParticleOptions IMPACT_WATER_DUST = new DustParticleOptions(0x6AF2FF, 1.2F);
+    private static final DustParticleOptions IMPACT_FOAM_DUST = new DustParticleOptions(0xEAFCFF, 1.0F);
 
     private static final Map<UUID, Integer> COOLDOWN_UNTIL_TICK = new HashMap<>();
 
@@ -86,17 +93,28 @@ public final class WaterWhipAbility {
             forward = forward.normalize();
         }
 
+        Vec3 worldUp = new Vec3(0.0, 1.0, 0.0);
+        Vec3 right = forward.cross(worldUp);
+        if (right.lengthSqr() < 1.0E-5) {
+            right = new Vec3(1.0, 0.0, 0.0);
+        } else {
+            right = right.normalize();
+        }
+        Vec3 sweepNormal = right.cross(forward).normalize();
+
         player.swing(InteractionHand.MAIN_HAND, true);
 
-        playCastAudioAndVisuals(player, serverLevel);
-        sweepTargets(player, serverLevel, origin, forward);
-    }
-
-    private static void playCastAudioAndVisuals(ServerPlayer player, ServerLevel serverLevel) {
         WaterWhipEffectEntity.spawnForCaster(serverLevel, player);
+        sweepTargets(player, serverLevel, origin, forward, sweepNormal);
     }
 
-    private static void sweepTargets(ServerPlayer player, ServerLevel serverLevel, Vec3 origin, Vec3 forward) {
+    private static void sweepTargets(
+            ServerPlayer player,
+            ServerLevel serverLevel,
+            Vec3 origin,
+            Vec3 forward,
+            Vec3 sweepNormal
+    ) {
         AABB searchArea = player.getBoundingBox().inflate(RANGE + 1.0);
         List<LivingEntity> candidates = serverLevel.getEntitiesOfClass(
                 LivingEntity.class,
@@ -112,26 +130,35 @@ public final class WaterWhipAbility {
                 continue;
             }
 
-            AABB hitBox = target.getBoundingBox().inflate(0.2);
+            AABB targetBox = target.getBoundingBox();
             Vec3 closestPoint = new Vec3(
-                    Mth.clamp(origin.x, hitBox.minX, hitBox.maxX),
-                    Mth.clamp(origin.y, hitBox.minY, hitBox.maxY),
-                    Mth.clamp(origin.z, hitBox.minZ, hitBox.maxZ)
+                    Mth.clamp(origin.x, targetBox.minX, targetBox.maxX),
+                    Mth.clamp(origin.y, targetBox.minY, targetBox.maxY),
+                    Mth.clamp(origin.z, targetBox.minZ, targetBox.maxZ)
             );
-            if (origin.distanceToSqr(closestPoint) > RANGE * RANGE) {
+
+            double distanceSqr = origin.distanceToSqr(closestPoint);
+            if (distanceSqr > RANGE * RANGE) {
                 continue;
             }
 
-            Vec3 toTarget = closestPoint.subtract(origin);
-            if (toTarget.lengthSqr() < 1.0E-5) {
-                toTarget = target.getBoundingBox().getCenter().subtract(origin);
+            Vec3 toPoint = closestPoint.subtract(origin);
+            double distance = toPoint.length();
+            if (distance < MIN_SWEEP_REACH) {
+                toPoint = targetBox.getCenter().subtract(origin);
+                distance = toPoint.length();
+                if (distance < 1.0E-5) {
+                    continue;
+                }
             }
-            if (toTarget.lengthSqr() < 1.0E-5) {
+
+            Vec3 direction = toPoint.scale(1.0 / distance);
+            if (forward.dot(direction) < FORWARD_ARC_MIN_DOT) {
                 continue;
             }
 
-            double forwardAlignment = forward.dot(toTarget.normalize());
-            if (forwardAlignment < FORWARD_ARC_MIN_DOT) {
+            double verticalDeviation = Math.abs(toPoint.dot(sweepNormal));
+            if (verticalDeviation > VERTICAL_BAND_BASE + distance * VERTICAL_BAND_PER_BLOCK) {
                 continue;
             }
 
@@ -147,24 +174,39 @@ public final class WaterWhipAbility {
                 double kz = player.getZ() - target.getZ();
                 target.knockback(KNOCKBACK_STRENGTH, kx, kz, damageSource, DAMAGE);
                 target.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, SLOW_DURATION_TICKS, SLOW_AMPLIFIER), player);
-                spawnImpactEffects(serverLevel, target.getBoundingBox().getCenter());
+
+                Vec3 impactPos = closestPoint.lerp(targetBox.getCenter(), 0.35);
+                spawnImpactEffects(serverLevel, impactPos);
             }
         }
     }
 
-    private static void spawnImpactEffects(ServerLevel serverLevel, Vec3 hitPos) {
-        serverLevel.sendParticles(ParticleTypes.SPLASH, hitPos.x, hitPos.y, hitPos.z, 14, 0.25, 0.25, 0.25, 0.14);
-        serverLevel.sendParticles(ParticleTypes.BUBBLE_POP, hitPos.x, hitPos.y, hitPos.z, 6, 0.2, 0.2, 0.2, 0.05);
-        serverLevel.sendParticles(IMPACT_WATER_DUST, hitPos.x, hitPos.y, hitPos.z, 8, 0.22, 0.22, 0.22, 0.02);
+    private static void spawnImpactEffects(ServerLevel serverLevel, Vec3 impactPos) {
+        serverLevel.sendParticles(ParticleTypes.SPLASH, impactPos.x, impactPos.y, impactPos.z, 20, 0.28, 0.28, 0.28, 0.18);
+        serverLevel.sendParticles(ParticleTypes.BUBBLE_POP, impactPos.x, impactPos.y, impactPos.z, 8, 0.22, 0.22, 0.22, 0.06);
+        serverLevel.sendParticles(IMPACT_WATER_DUST, impactPos.x, impactPos.y, impactPos.z, 10, 0.26, 0.24, 0.26, 0.03);
+        serverLevel.sendParticles(IMPACT_FOAM_DUST, impactPos.x, impactPos.y, impactPos.z, 6, 0.20, 0.20, 0.20, 0.04);
+
+        float pitchJitter = (serverLevel.getRandom().nextFloat() - 0.5F) * 0.14F;
         serverLevel.playSound(
                 null,
-                hitPos.x,
-                hitPos.y,
-                hitPos.z,
+                impactPos.x,
+                impactPos.y,
+                impactPos.z,
                 SoundEvents.FISHING_BOBBER_SPLASH,
                 SoundSource.PLAYERS,
-                0.85F,
-                1.1F
+                0.9F,
+                1.1F + pitchJitter
+        );
+        serverLevel.playSound(
+                null,
+                impactPos.x,
+                impactPos.y,
+                impactPos.z,
+                SoundEvents.PLAYER_SPLASH,
+                SoundSource.PLAYERS,
+                0.65F,
+                1.25F + pitchJitter
         );
     }
 
