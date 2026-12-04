@@ -4,13 +4,11 @@ import com.anankor.mod.ability.AbilityEntities;
 import com.anankor.mod.ability.WaterWhipEffectEntity;
 import com.anankor.mod.anankor;
 import com.geckolib.constant.DataTickets;
-import com.geckolib.constant.dataticket.DataTicket;
 import com.geckolib.renderer.GeoEntityRenderer;
 import com.geckolib.renderer.base.GeoRenderState;
 import com.geckolib.renderer.base.RenderPassInfo;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -22,8 +20,6 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
-
-import java.util.Map;
 
 /**
  * GeckoLib renderer for {@link WaterWhipEffectEntity}, rendering deep-blue water cores
@@ -67,12 +63,10 @@ public class WaterWhipEffectRenderer extends GeoEntityRenderer<WaterWhipEffectEn
         poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));
     }
 
+    /**
+     * Subclass of {@link EntityRenderState} typed as {@link GeoRenderState} at compile time;
+     * delegates data storage directly to GeckoLib's {@code EntityRenderStateMixin} at runtime.
+     */
     public static final class WaterWhipRenderState extends EntityRenderState implements GeoRenderState {
-        private final Map<DataTicket<?>, Object> geckolibData = new Reference2ObjectOpenHashMap<>();
-
-        @Override
-        public Map<DataTicket<?>, Object> getDataMap() {
-            return this.geckolibData;
-        }
     }
 }
