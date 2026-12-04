@@ -24,6 +24,8 @@
 
   "key.category.anankor.general": "Anankor",
   "key.anankor.nature_profile": "Open Nature Profile",
+  "key.anankor.fireball": "Cast Fireball",
+  "entity.anankor.fireball": "Fireball",
 
   "screen.anankor.nature_profile.title": "NATURE PROFILE",
   "screen.anankor.nature_profile.assigned_label": "ASSIGNED NATURE",
