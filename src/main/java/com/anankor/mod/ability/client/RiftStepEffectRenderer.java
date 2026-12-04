@@ -6,6 +6,7 @@ import com.anankor.mod.anankor;
 import com.geckolib.renderer.GeoEntityRenderer;
 import com.geckolib.renderer.base.GeoRenderState;
 import com.geckolib.renderer.layer.builtin.AutoGlowingGeoLayer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -16,11 +17,12 @@ import net.minecraft.world.phys.AABB;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
 /**
- * GeckoLib renderer for {@link RiftStepEffectEntity}, rendering translucent silver-blue and
- * deep-indigo geometric spatial ruptures with glowing cold-cyan and astral-white rift edges.
+ * GeckoLib renderer for {@link RiftStepEffectEntity}, rendering cutout-depth 3D Astral Silver-Blue
+ * and Deep Indigo geometry paired with a Z-offset emissive glow layer to avoid Z-fighting.
  */
 @EventBusSubscriber(modid = anankor.MODID, value = Dist.CLIENT)
 public class RiftStepEffectRenderer extends GeoEntityRenderer<RiftStepEffectEntity, RiftStepEffectRenderer.RiftStepRenderState> {
@@ -34,6 +36,20 @@ public class RiftStepEffectRenderer extends GeoEntityRenderer<RiftStepEffectEnti
             protected Identifier getTextureResource(RiftStepRenderState renderState) {
                 return GLOWMASK_TEXTURE;
             }
+
+            @Override
+            protected boolean shouldAddZOffset(RiftStepRenderState renderState) {
+                return true;
+            }
+        });
+    }
+
+    @SubscribeEvent
+    public static void onClientSetup(FMLClientSetupEvent event) {
+        RiftStepEffectEntity.setParticleScaleSupplier(() -> switch (Minecraft.getInstance().options.particles().get()) {
+            case ALL -> 1.0;
+            case DECREASED -> 0.5;
+            case MINIMAL -> 0.2;
         });
     }
 
@@ -54,12 +70,12 @@ public class RiftStepEffectRenderer extends GeoEntityRenderer<RiftStepEffectEnti
 
     @Override
     protected AABB getBoundingBoxForCulling(RiftStepEffectEntity entity) {
-        return entity.getBoundingBox().inflate(2.5);
+        return entity.getBoundingBox().inflate(3.5);
     }
 
     @Override
     public RenderType getRenderType(RiftStepRenderState renderState, Identifier texture) {
-        return RenderTypes.entityTranslucent(texture);
+        return RenderTypes.entityCutout(texture);
     }
 
     /**
