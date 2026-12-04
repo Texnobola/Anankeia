@@ -23,7 +23,7 @@ public final class FluxApi {
     }
 
     public static boolean hasFlux(Player player, float amount) {
-        return amount >= 0.0f && getCurrentFlux(player) >= amount;
+        return Float.isFinite(amount) && amount >= 0.0f && getCurrentFlux(player) >= amount;
     }
 
     /**
@@ -32,7 +32,7 @@ public final class FluxApi {
      * @return true if the player had enough Flux and it was deducted.
      */
     public static boolean consumeFlux(ServerPlayer player, float amount) {
-        if (amount < 0.0f) {
+        if (!Float.isFinite(amount) || amount < 0.0f) {
             return false;
         }
         if (amount == 0.0f) {
@@ -52,19 +52,27 @@ public final class FluxApi {
      * @return the actual amount of Flux added.
      */
     public static float addFlux(ServerPlayer player, float amount) {
-        if (amount <= 0.0f) {
+        if (!Float.isFinite(amount) || amount <= 0.0f) {
             return 0.0f;
         }
         PlayerFluxData current = getData(player);
-        if (current.isFull()) {
+        float max = current.maxFlux();
+        if (current.currentFlux() >= max) {
             return 0.0f;
         }
-        PlayerFluxData updated = current.withCurrentFlux(current.currentFlux() + amount);
+        float nextFlux = (float) Math.min(max, (double) current.currentFlux() + (double) amount);
+        PlayerFluxData updated = current.withCurrentFlux(nextFlux);
+        if (updated.currentFlux() <= current.currentFlux()) {
+            return 0.0f;
+        }
         player.setData(FluxAttachments.PLAYER_FLUX, updated);
         return updated.currentFlux() - current.currentFlux();
     }
 
     public static void setCurrentFlux(ServerPlayer player, float amount) {
+        if (!Float.isFinite(amount)) {
+            return;
+        }
         PlayerFluxData current = getData(player);
         PlayerFluxData updated = current.withCurrentFlux(amount);
         if (!updated.equals(current)) {
@@ -73,6 +81,9 @@ public final class FluxApi {
     }
 
     public static void setBaseMaxFlux(ServerPlayer player, float baseMaxFlux) {
+        if (!Float.isFinite(baseMaxFlux) || baseMaxFlux < 0.0f) {
+            return;
+        }
         PlayerFluxData current = getData(player);
         PlayerFluxData updated = current.withBaseMaxFlux(baseMaxFlux);
         if (!updated.equals(current)) {
@@ -81,6 +92,9 @@ public final class FluxApi {
     }
 
     public static void setBonusMaxFlux(ServerPlayer player, float bonusMaxFlux) {
+        if (!Float.isFinite(bonusMaxFlux)) {
+            return;
+        }
         PlayerFluxData current = getData(player);
         PlayerFluxData updated = current.withBonusMaxFlux(bonusMaxFlux);
         if (!updated.equals(current)) {

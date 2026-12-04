@@ -19,10 +19,10 @@ public final class PlayerFluxEvents {
 
     @SubscribeEvent
     public static void onPlayerTickPost(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.level().isClientSide()) {
             return;
         }
-        if (!player.isAlive() || player.tickCount % REGEN_INTERVAL_TICKS != 0) {
+        if (!player.isAlive() || player.tickCount <= 0 || player.tickCount % REGEN_INTERVAL_TICKS != 0) {
             return;
         }
 

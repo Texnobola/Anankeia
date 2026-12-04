@@ -39,13 +39,14 @@ public record PlayerFluxData(float currentFlux, float baseMaxFlux, float bonusMa
     );
 
     public PlayerFluxData {
-        baseMaxFlux = Math.max(0.0f, baseMaxFlux);
-        float effectiveMax = Math.max(0.0f, baseMaxFlux + bonusMaxFlux);
-        currentFlux = Mth.clamp(currentFlux, 0.0f, effectiveMax);
+        baseMaxFlux = Float.isFinite(baseMaxFlux) ? Math.max(0.0f, baseMaxFlux) : DEFAULT_BASE_MAX_FLUX;
+        bonusMaxFlux = Float.isFinite(bonusMaxFlux) ? bonusMaxFlux : 0.0f;
+        float effectiveMax = computeEffectiveMax(baseMaxFlux, bonusMaxFlux);
+        currentFlux = Float.isFinite(currentFlux) ? Mth.clamp(currentFlux, 0.0f, effectiveMax) : 0.0f;
     }
 
     public float maxFlux() {
-        return Math.max(0.0f, baseMaxFlux + bonusMaxFlux);
+        return computeEffectiveMax(baseMaxFlux, bonusMaxFlux);
     }
 
     public boolean isFull() {
@@ -62,5 +63,13 @@ public record PlayerFluxData(float currentFlux, float baseMaxFlux, float bonusMa
 
     public PlayerFluxData withBonusMaxFlux(float newBonusMaxFlux) {
         return new PlayerFluxData(currentFlux, baseMaxFlux, newBonusMaxFlux);
+    }
+
+    private static float computeEffectiveMax(float base, float bonus) {
+        double sum = (double) base + (double) bonus;
+        if (!Double.isFinite(sum) || sum <= 0.0) {
+            return 0.0f;
+        }
+        return sum >= Float.MAX_VALUE ? Float.MAX_VALUE : (float) sum;
     }
 }
