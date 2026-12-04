@@ -2,6 +2,7 @@ package com.anankor.mod.debug;
 
 import com.anankor.mod.anankor;
 import com.anankor.mod.ability.FireballAbility;
+import com.anankor.mod.ability.RiftStepAbility;
 import com.anankor.mod.ability.StoneGuardAbility;
 import com.anankor.mod.ability.WaterWhipAbility;
 import com.anankor.mod.flux.FluxApi;
@@ -171,6 +172,7 @@ public final class AnankorDebugCommands {
         FireballAbility.clearCooldown(player);
         WaterWhipAbility.clearCooldown(player);
         StoneGuardAbility.clearCooldown(player);
+        RiftStepAbility.clearCooldown(player);
         source.sendSuccess(() -> Component.literal("Cleared all ability cooldowns."), false);
         return Command.SINGLE_SUCCESS;
     }
@@ -183,6 +185,7 @@ public final class AnankorDebugCommands {
         int waterWhipCd = WaterWhipAbility.getRemainingCooldownTicks(player);
         int stoneGuardCd = StoneGuardAbility.getRemainingCooldownTicks(player);
         int stoneGuardActive = StoneGuardAbility.getRemainingActiveTicks(player);
+        int riftStepCd = RiftStepAbility.getRemainingCooldownTicks(player);
 
         Component natureComponent = natureData.primaryNature()
                 .<Component>map(n -> Component.translatable(n.getTranslationKey()))
@@ -197,13 +200,14 @@ public final class AnankorDebugCommands {
                         .append(natureComponent)
                         .append(String.format(
                                 Locale.ROOT,
-                                " | Flux: %.1f / %.1f | Fireball: %s | Water Whip: %s | Stone Guard: %s (Active: %s)",
+                                " | Flux: %.1f / %.1f | Fireball: %s | Water Whip: %s | Stone Guard: %s (Active: %s) | Rift Step: %s",
                                 fluxData.currentFlux(),
                                 fluxData.maxFlux(),
                                 formatCooldown(fireballCd),
                                 formatCooldown(waterWhipCd),
                                 formatCooldown(stoneGuardCd),
-                                stoneGuardDuration
+                                stoneGuardDuration,
+                                formatCooldown(riftStepCd)
                         )),
                 false
         );

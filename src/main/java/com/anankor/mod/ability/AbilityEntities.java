@@ -48,6 +48,18 @@ public final class AbilityEntities {
                     .updateInterval(1)
     );
 
+    public static final DeferredHolder<EntityType<?>, EntityType<RiftStepEffectEntity>> RIFT_STEP_EFFECT = ENTITY_TYPES.registerEntityType(
+            "rift_step_effect",
+            RiftStepEffectEntity::new,
+            MobCategory.MISC,
+            builder -> builder
+                    .noLootTable()
+                    .noSave()
+                    .sized(0.25F, 0.25F)
+                    .clientTrackingRange(6)
+                    .updateInterval(1)
+    );
+
     private AbilityEntities() {
     }
 }

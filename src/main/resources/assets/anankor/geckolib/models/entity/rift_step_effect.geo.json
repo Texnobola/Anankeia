@@ -1,0 +1,329 @@
+{
+  "format_version": "1.12.0",
+  "minecraft:geometry": [
+    {
+      "description": {
+        "identifier": "geometry.rift_step_effect",
+        "texture_width": 64,
+        "texture_height": 64,
+        "visible_bounds_width": 3.5,
+        "visible_bounds_height": 3.5,
+        "visible_bounds_offset": [0.0, 1.1, 0.0]
+      },
+      "bones": [
+        {
+          "name": "root",
+          "pivot": [0, 17, 0]
+        },
+        {
+          "name": "core_void",
+          "parent": "root",
+          "pivot": [0, 17, 0],
+          "cubes": [
+            {
+              "origin": [-1.8, 7.0, -1.2],
+              "size": [3.6, 20.0, 2.4],
+              "uv": {
+                "north": {"uv": [0, 0], "uv_size": [14, 32]},
+                "east": {"uv": [14, 0], "uv_size": [10, 32]},
+                "south": {"uv": [0, 0], "uv_size": [14, 32]},
+                "west": {"uv": [14, 0], "uv_size": [10, 32]},
+                "up": {"uv": [0, 0], "uv_size": [14, 10]},
+                "down": {"uv": [0, 22], "uv_size": [14, 10]}
+              }
+            },
+            {
+              "origin": [-3.0, 11.5, -0.7],
+              "size": [6.0, 11.0, 1.4],
+              "rotation": [0, 0, 12],
+              "pivot": [0, 17, 0],
+              "uv": {
+                "north": {"uv": [0, 0], "uv_size": [20, 28]},
+                "east": {"uv": [24, 0], "uv_size": [6, 28]},
+                "south": {"uv": [0, 0], "uv_size": [20, 28]},
+                "west": {"uv": [24, 0], "uv_size": [6, 28]},
+                "up": {"uv": [0, 0], "uv_size": [20, 6]},
+                "down": {"uv": [0, 22], "uv_size": [20, 6]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "silhouette_echo",
+          "parent": "root",
+          "pivot": [0, 17, 0],
+          "cubes": [
+            {
+              "origin": [-3.5, 8.5, -2.0],
+              "size": [7.0, 17.0, 4.0],
+              "uv": {
+                "north": {"uv": [0, 32], "uv_size": [22, 32]},
+                "east": {"uv": [22, 32], "uv_size": [10, 32]},
+                "south": {"uv": [0, 32], "uv_size": [22, 32]},
+                "west": {"uv": [22, 32], "uv_size": [10, 32]},
+                "up": {"uv": [0, 32], "uv_size": [22, 10]},
+                "down": {"uv": [0, 54], "uv_size": [22, 10]}
+              }
+            },
+            {
+              "origin": [-4.5, 13.0, -1.2],
+              "size": [9.0, 8.0, 2.4],
+              "rotation": [0, 25, 0],
+              "pivot": [0, 17, 0],
+              "uv": {
+                "north": {"uv": [32, 0], "uv_size": [24, 22]},
+                "east": {"uv": [32, 22], "uv_size": [8, 10]},
+                "south": {"uv": [32, 0], "uv_size": [24, 22]},
+                "west": {"uv": [32, 22], "uv_size": [8, 10]},
+                "up": {"uv": [32, 0], "uv_size": [24, 8]},
+                "down": {"uv": [32, 24], "uv_size": [24, 8]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "ring_outer",
+          "parent": "root",
+          "pivot": [0, 17, 0],
+          "cubes": [
+            {
+              "origin": [-8.0, 24.5, -0.8],
+              "size": [16.0, 1.4, 1.6],
+              "uv": {
+                "north": {"uv": [32, 0], "uv_size": [32, 4]},
+                "east": {"uv": [32, 4], "uv_size": [4, 4]},
+                "south": {"uv": [32, 0], "uv_size": [32, 4]},
+                "west": {"uv": [32, 4], "uv_size": [4, 4]},
+                "up": {"uv": [32, 8], "uv_size": [32, 4]},
+                "down": {"uv": [32, 12], "uv_size": [32, 4]}
+              }
+            },
+            {
+              "origin": [-8.0, 8.1, -0.8],
+              "size": [16.0, 1.4, 1.6],
+              "uv": {
+                "north": {"uv": [32, 0], "uv_size": [32, 4]},
+                "east": {"uv": [32, 4], "uv_size": [4, 4]},
+                "south": {"uv": [32, 0], "uv_size": [32, 4]},
+                "west": {"uv": [32, 4], "uv_size": [4, 4]},
+                "up": {"uv": [32, 8], "uv_size": [32, 4]},
+                "down": {"uv": [32, 12], "uv_size": [32, 4]}
+              }
+            },
+            {
+              "origin": [7.5, 9.5, -0.8],
+              "size": [1.4, 15.0, 1.6],
+              "uv": {
+                "north": {"uv": [32, 0], "uv_size": [4, 32]},
+                "east": {"uv": [36, 0], "uv_size": [4, 32]},
+                "south": {"uv": [32, 0], "uv_size": [4, 32]},
+                "west": {"uv": [36, 0], "uv_size": [4, 32]},
+                "up": {"uv": [32, 0], "uv_size": [4, 4]},
+                "down": {"uv": [32, 28], "uv_size": [4, 4]}
+              }
+            },
+            {
+              "origin": [-8.9, 9.5, -0.8],
+              "size": [1.4, 15.0, 1.6],
+              "uv": {
+                "north": {"uv": [32, 0], "uv_size": [4, 32]},
+                "east": {"uv": [36, 0], "uv_size": [4, 32]},
+                "south": {"uv": [32, 0], "uv_size": [4, 32]},
+                "west": {"uv": [36, 0], "uv_size": [4, 32]},
+                "up": {"uv": [32, 0], "uv_size": [4, 4]},
+                "down": {"uv": [32, 28], "uv_size": [4, 4]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "ring_inner",
+          "parent": "root",
+          "pivot": [0, 17, 0],
+          "rotation": [26, 0, -22],
+          "cubes": [
+            {
+              "origin": [-6.5, 22.8, -0.6],
+              "size": [13.0, 1.1, 1.2],
+              "uv": {
+                "north": {"uv": [0, 32], "uv_size": [28, 3]},
+                "east": {"uv": [0, 36], "uv_size": [3, 3]},
+                "south": {"uv": [0, 32], "uv_size": [28, 3]},
+                "west": {"uv": [0, 36], "uv_size": [3, 3]},
+                "up": {"uv": [0, 40], "uv_size": [28, 3]},
+                "down": {"uv": [0, 44], "uv_size": [28, 3]}
+              }
+            },
+            {
+              "origin": [-6.5, 10.1, -0.6],
+              "size": [13.0, 1.1, 1.2],
+              "uv": {
+                "north": {"uv": [0, 32], "uv_size": [28, 3]},
+                "east": {"uv": [0, 36], "uv_size": [3, 3]},
+                "south": {"uv": [0, 32], "uv_size": [28, 3]},
+                "west": {"uv": [0, 36], "uv_size": [3, 3]},
+                "up": {"uv": [0, 40], "uv_size": [28, 3]},
+                "down": {"uv": [0, 44], "uv_size": [28, 3]}
+              }
+            },
+            {
+              "origin": [6.2, 11.2, -0.6],
+              "size": [1.1, 11.6, 1.2],
+              "uv": {
+                "north": {"uv": [0, 32], "uv_size": [3, 28]},
+                "east": {"uv": [4, 32], "uv_size": [3, 28]},
+                "south": {"uv": [0, 32], "uv_size": [3, 28]},
+                "west": {"uv": [4, 32], "uv_size": [3, 28]},
+                "up": {"uv": [0, 32], "uv_size": [3, 3]},
+                "down": {"uv": [0, 61], "uv_size": [3, 3]}
+              }
+            },
+            {
+              "origin": [-7.3, 11.2, -0.6],
+              "size": [1.1, 11.6, 1.2],
+              "uv": {
+                "north": {"uv": [0, 32], "uv_size": [3, 28]},
+                "east": {"uv": [4, 32], "uv_size": [3, 28]},
+                "south": {"uv": [0, 32], "uv_size": [3, 28]},
+                "west": {"uv": [4, 32], "uv_size": [3, 28]},
+                "up": {"uv": [0, 32], "uv_size": [3, 3]},
+                "down": {"uv": [0, 61], "uv_size": [3, 3]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "shards_group",
+          "parent": "root",
+          "pivot": [0, 17, 0]
+        },
+        {
+          "name": "shard_1",
+          "parent": "shards_group",
+          "pivot": [7.5, 23.0, -5.5],
+          "cubes": [
+            {
+              "origin": [6.7, 22.0, -6.3],
+              "size": [1.6, 2.2, 1.6],
+              "rotation": [20, 35, 15],
+              "pivot": [7.5, 23.0, -5.5],
+              "uv": {
+                "north": {"uv": [32, 32], "uv_size": [14, 18]},
+                "east": {"uv": [46, 32], "uv_size": [14, 18]},
+                "south": {"uv": [32, 32], "uv_size": [14, 18]},
+                "west": {"uv": [46, 32], "uv_size": [14, 18]},
+                "up": {"uv": [32, 32], "uv_size": [14, 14]},
+                "down": {"uv": [32, 48], "uv_size": [14, 14]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "shard_2",
+          "parent": "shards_group",
+          "pivot": [-7.5, 22.5, -5.0],
+          "cubes": [
+            {
+              "origin": [-8.3, 21.6, -5.8],
+              "size": [1.5, 2.0, 1.5],
+              "rotation": [-25, 20, -18],
+              "pivot": [-7.5, 22.5, -5.0],
+              "uv": {
+                "north": {"uv": [32, 32], "uv_size": [14, 18]},
+                "east": {"uv": [46, 32], "uv_size": [14, 18]},
+                "south": {"uv": [32, 32], "uv_size": [14, 18]},
+                "west": {"uv": [46, 32], "uv_size": [14, 18]},
+                "up": {"uv": [32, 32], "uv_size": [14, 14]},
+                "down": {"uv": [32, 48], "uv_size": [14, 14]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "shard_3",
+          "parent": "shards_group",
+          "pivot": [8.0, 12.0, 5.5],
+          "cubes": [
+            {
+              "origin": [7.2, 11.1, 4.7],
+              "size": [1.6, 1.8, 1.6],
+              "rotation": [15, -30, 25],
+              "pivot": [8.0, 12.0, 5.5],
+              "uv": {
+                "north": {"uv": [32, 32], "uv_size": [14, 18]},
+                "east": {"uv": [46, 32], "uv_size": [14, 18]},
+                "south": {"uv": [32, 32], "uv_size": [14, 18]},
+                "west": {"uv": [46, 32], "uv_size": [14, 18]},
+                "up": {"uv": [32, 32], "uv_size": [14, 14]},
+                "down": {"uv": [32, 48], "uv_size": [14, 14]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "shard_4",
+          "parent": "shards_group",
+          "pivot": [-8.0, 12.5, 5.0],
+          "cubes": [
+            {
+              "origin": [-8.8, 11.7, 4.2],
+              "size": [1.5, 1.9, 1.5],
+              "rotation": [-18, 40, 20],
+              "pivot": [-8.0, 12.5, 5.0],
+              "uv": {
+                "north": {"uv": [32, 32], "uv_size": [14, 18]},
+                "east": {"uv": [46, 32], "uv_size": [14, 18]},
+                "south": {"uv": [32, 32], "uv_size": [14, 18]},
+                "west": {"uv": [46, 32], "uv_size": [14, 18]},
+                "up": {"uv": [32, 32], "uv_size": [14, 14]},
+                "down": {"uv": [32, 48], "uv_size": [14, 14]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "shard_5",
+          "parent": "shards_group",
+          "pivot": [0.0, 26.5, -6.5],
+          "cubes": [
+            {
+              "origin": [-0.7, 25.8, -7.2],
+              "size": [1.4, 1.8, 1.4],
+              "rotation": [30, 10, -25],
+              "pivot": [0.0, 26.5, -6.5],
+              "uv": {
+                "north": {"uv": [32, 32], "uv_size": [14, 18]},
+                "east": {"uv": [46, 32], "uv_size": [14, 18]},
+                "south": {"uv": [32, 32], "uv_size": [14, 18]},
+                "west": {"uv": [46, 32], "uv_size": [14, 18]},
+                "up": {"uv": [32, 32], "uv_size": [14, 14]},
+                "down": {"uv": [32, 48], "uv_size": [14, 14]}
+              }
+            }
+          ]
+        },
+        {
+          "name": "shard_6",
+          "parent": "shards_group",
+          "pivot": [0.0, 8.5, 6.5],
+          "cubes": [
+            {
+              "origin": [-0.7, 7.8, 5.8],
+              "size": [1.4, 1.8, 1.4],
+              "rotation": [-22, -25, 32],
+              "pivot": [0.0, 8.5, 6.5],
+              "uv": {
+                "north": {"uv": [32, 32], "uv_size": [14, 18]},
+                "east": {"uv": [46, 32], "uv_size": [14, 18]},
+                "south": {"uv": [32, 32], "uv_size": [14, 18]},
+                "west": {"uv": [46, 32], "uv_size": [14, 18]},
+                "up": {"uv": [32, 32], "uv_size": [14, 14]},
+                "down": {"uv": [32, 48], "uv_size": [14, 14]}
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
