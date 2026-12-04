@@ -1,10 +1,9 @@
 package com.anankor.mod.nature.client;
 
 import com.anankor.mod.anankor;
-import com.anankor.mod.nature.client.ChunkyVoxelAlphabet.Layout;
-import com.anankor.mod.nature.client.ChunkyVoxelAlphabet.VoxelBlock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -15,7 +14,7 @@ import net.minecraft.util.Mth;
 
 /**
  * Low-angle underwater trench with rippling surface overhead, left-side prismarine monument,
- * circular conduit crest, and buoyant fluid-wave lettering for WATER.
+ * circular conduit crest, and elongated flowing liquid-block lettering for WATER.
  */
 final class WaterNatureRevealRenderer implements NatureSceneRenderer {
     private static final float HEADING_START = 0.20f;
@@ -28,6 +27,76 @@ final class WaterNatureRevealRenderer implements NatureSceneRenderer {
     private static final float AWAKEN_DURATION = 0.70f;
     private static final int ENV_W = 320;
     private static final int ENV_H = 180;
+    private static final int GLYPH_H = 11;
+
+    // Elongated, flowing 6x11 silhouettes with tapered curves and liquid droplet terminals
+    private static final Map<Character, String[]> WATER_GLYPHS = Map.of(
+            'W', new String[]{
+                    "#    #",
+                    "#    #",
+                    "#    #",
+                    "#    #",
+                    "#    #",
+                    "# ## #",
+                    "# ## #",
+                    "##  ##",
+                    "##  ##",
+                    " #  # ",
+                    " #  # "
+            },
+            'A', new String[]{
+                    "  ##  ",
+                    " #  # ",
+                    "#    #",
+                    "#    #",
+                    "#    #",
+                    "######",
+                    "#    #",
+                    "#    #",
+                    "#    #",
+                    "#    #",
+                    "#    #"
+            },
+            'T', new String[]{
+                    "######",
+                    " #  # ",
+                    "  ##  ",
+                    "  ##  ",
+                    "  ##  ",
+                    "  ##  ",
+                    "  ##  ",
+                    "  ##  ",
+                    "  ##  ",
+                    "  ##  ",
+                    "   #  "
+            },
+            'E', new String[]{
+                    " #####",
+                    "#     ",
+                    "#     ",
+                    "#     ",
+                    "##### ",
+                    "#     ",
+                    "#     ",
+                    "#     ",
+                    "#     ",
+                    "#     ",
+                    " #####"
+            },
+            'R', new String[]{
+                    "####  ",
+                    "#   # ",
+                    "#    #",
+                    "#    #",
+                    "#   # ",
+                    "####  ",
+                    "#  #  ",
+                    "#   # ",
+                    "#   # ",
+                    "#    #",
+                    "#    #"
+            }
+    );
 
     private static final Identifier ENV_TRENCH = tex("env_trench.png");
     private static final Identifier MONUMENT_LEFT = tex("monument_left.png");
@@ -42,11 +111,33 @@ final class WaterNatureRevealRenderer implements NatureSceneRenderer {
             tex("water_voxel_2.png"), tex("water_voxel_3.png")
     };
 
-    private final Layout layout;
+    private final List<WaterCell> cells = new ArrayList<>();
+    private final int gridWidth;
     private final List<Bubble> bubbles = new ArrayList<>();
 
     WaterNatureRevealRenderer(String natureName) {
-        this.layout = ChunkyVoxelAlphabet.build(natureName);
+        int gxCursor = 0;
+        for (int i = 0; i < natureName.length(); i++) {
+            char c = Character.toUpperCase(natureName.charAt(i));
+            String[] rows = WATER_GLYPHS.get(c);
+            int gw = rows != null ? rows[0].length() : 6;
+            if (rows != null) {
+                for (int gy = 0; gy < rows.length; gy++) {
+                    String row = rows[gy];
+                    for (int gx = 0; gx < row.length(); gx++) {
+                        if (row.charAt(gx) == '#') {
+                            cells.add(new WaterCell(i, gxCursor + gx, gy));
+                        }
+                    }
+                }
+            }
+            gxCursor += gw + 2;
+        }
+        this.gridWidth = Math.max(1, gxCursor - 2);
+        this.cells.sort((a, b) -> a.gridY() != b.gridY()
+                ? Integer.compare(a.gridY(), b.gridY())
+                : Integer.compare(a.gridX(), b.gridX()));
+
         Random rng = new Random(2049L);
         for (int i = 0; i < 40; i++) {
             bubbles.add(new Bubble(
@@ -70,7 +161,6 @@ final class WaterNatureRevealRenderer implements NatureSceneRenderer {
         float px = Mth.sin(elapsed * 0.40f) * 5.0f;
         float py = Mth.cos(elapsed * 0.30f) * 2.5f;
 
-        // 1. Deep ocean trench backdrop + rippling overhead water surface
         graphics.pose().pushMatrix();
         graphics.pose().translate(-9.0f + px * 0.4f, -6.0f + py * 0.4f);
         graphics.pose().scale((width + 18.0f) / ENV_W, (height + 12.0f) / ENV_H);
@@ -80,20 +170,14 @@ final class WaterNatureRevealRenderer implements NatureSceneRenderer {
         renderOverheadSurfaceWaves(graphics, width, height, elapsed, masterAlpha);
         renderBackCaustics(graphics, width, height, elapsed, masterAlpha);
 
-        // 2. Asymmetric left-side sunken prismarine monument & sloping trench seabed
         graphics.pose().pushMatrix();
         graphics.pose().translate(-12.0f + px * 0.9f, -4.0f + py * 0.7f);
         graphics.pose().scale((width + 24.0f) / ENV_W, (height + 14.0f) / ENV_H);
         graphics.blit(RenderPipelines.GUI_TEXTURED, MONUMENT_LEFT, 0, 0, 0, 0, ENV_W, ENV_H, ENV_W, ENV_H, withAlpha(0xFFFFFF, masterAlpha));
         graphics.pose().popMatrix();
 
-        // 3. Circular Conduit Ring Crest anchored above the left-side monument
         renderConduitCrest(graphics, width, height, elapsed, masterAlpha, px * 0.9f);
-
-        // 4. Fluid tall-proportioned WATER title emerging from the ocean current on right-center
         renderFluidTitle(graphics, width, height, elapsed, masterAlpha);
-
-        // 5. Foreground sunbeams & rising bubbles passing IN FRONT OF the title for underwater depth
         renderFrontCurrentAndBubbles(graphics, width, height, elapsed, masterAlpha);
         renderHeading(graphics, font, width, height, elapsed, masterAlpha, headingText);
         renderAwakened(graphics, font, width, height, elapsed, masterAlpha, awakenedText);
@@ -150,22 +234,23 @@ final class WaterNatureRevealRenderer implements NatureSceneRenderer {
         if (elapsed < TITLE_START) return;
         float assemble = Mth.clamp((elapsed - TITLE_START) / TITLE_ASSEMBLE_DURATION, 0.0f, 1.0f);
 
-        // Tall, fluid ocean-pillar proportions placed right-of-center over the deep trench
-        int stepX = Mth.clamp((int) (width * 0.56f) / layout.gridWidth(), 5, 11);
-        int stepY = Math.round(stepX * 1.18f);
-        int originX = (int) (width * 0.61f) - (layout.gridWidth() * stepX) / 2;
-        int originY = (int) (height * 0.50f) - (layout.gridHeight() * stepY) / 2;
+        int stepX = Mth.clamp((int) (width * 0.54f) / gridWidth, 5, 11);
+        int stepY = Math.round(stepX * 1.12f);
+        int originX = (int) (width * 0.61f) - (gridWidth * stepX) / 2;
+        int originY = (int) (height * 0.49f) - (GLYPH_H * stepY) / 2;
 
-        for (VoxelBlock cell : layout.blocks()) {
-            float normX = cell.gridX() / (float) Math.max(1, layout.gridWidth());
-            float delay = normX * 0.42f;
+        for (WaterCell cell : cells) {
+            float normX = cell.gridX() / (float) Math.max(1, gridWidth);
+            float delay = normX * 0.44f;
             float localT = Mth.clamp((assemble - delay) / 0.46f, 0.0f, 1.0f);
             if (localT <= 0.0f) continue;
 
             float e = easeInOutSine(localT);
-            float currentPushX = -(1.0f - e) * 42.0f;
+            float currentPushX = -(1.0f - e) * 46.0f;
             float waveY = Mth.sin(elapsed * 3.4f - cell.gridX() * 0.45f);
-            float drawX = originX + cell.gridX() * stepX + currentPushX;
+            float flowTiltX = Mth.sin(elapsed * 2.2f + cell.gridY() * 0.5f) * (localT >= 1.0f ? 0.8f : (1.0f - e) * 6.0f);
+
+            float drawX = originX + cell.gridX() * stepX + currentPushX + flowTiltX;
             float drawY = originY + cell.gridY() * stepY + waveY * (1.0f - e) * 18.0f + (localT >= 1.0f ? waveY * 1.8f : 0.0f);
 
             int frame = ((int) (elapsed * 3.5f + cell.gridX() * 0.3f - cell.gridY() * 0.25f)) & 3;
@@ -181,7 +266,6 @@ final class WaterNatureRevealRenderer implements NatureSceneRenderer {
     }
 
     private void renderFrontCurrentAndBubbles(GuiGraphicsExtractor graphics, int width, int height, float elapsed, float masterAlpha) {
-        // Subtle foreground caustic shimmer ribbons sweeping across the title
         for (int i = 0; i < 3; i++) {
             int rx = (int) (((i * 0.34f + elapsed * 0.09f) % 1.2f - 0.1f) * width);
             int ry = (int) (height * (0.42f + i * 0.11f));
@@ -201,7 +285,7 @@ final class WaterNatureRevealRenderer implements NatureSceneRenderer {
     ) {
         if (elapsed < HEADING_START) return;
         float p = easeOutCubic(Mth.clamp((elapsed - HEADING_START) / HEADING_DURATION, 0.0f, 1.0f));
-        graphics.centeredText(font, text, (int) (width * 0.61f), Math.max(12, (int) (height * 0.16f)), withAlpha(0xE0F2FE, masterAlpha * p));
+        graphics.centeredText(font, text, (int) (width * 0.61f), Math.max(12, (int) (height * 0.15f)), withAlpha(0xE0F2FE, masterAlpha * p));
     }
 
     private void renderAwakened(
@@ -209,7 +293,7 @@ final class WaterNatureRevealRenderer implements NatureSceneRenderer {
     ) {
         if (elapsed < AWAKEN_START) return;
         float p = easeOutCubic(Mth.clamp((elapsed - AWAKEN_START) / AWAKEN_DURATION, 0.0f, 1.0f));
-        graphics.centeredText(font, text, (int) (width * 0.61f), (int) (height * 0.80f), withAlpha(0xECFEFF, masterAlpha * p));
+        graphics.centeredText(font, text, (int) (width * 0.61f), (int) (height * 0.81f), withAlpha(0xECFEFF, masterAlpha * p));
     }
 
     private static float positiveMod(float v) {
@@ -235,6 +319,9 @@ final class WaterNatureRevealRenderer implements NatureSceneRenderer {
         int g = (int) Mth.lerp(t, (fromRgb >> 8) & 0xFF, (toRgb >> 8) & 0xFF);
         int b = (int) Mth.lerp(t, fromRgb & 0xFF, toRgb & 0xFF);
         return (r << 16) | (g << 8) | b;
+    }
+
+    private record WaterCell(int charIndex, int gridX, int gridY) {
     }
 
     private record Bubble(float x, float y, float speedY, int size, float phase) {

@@ -1,10 +1,9 @@
 package com.anankor.mod.nature.client;
 
 import com.anankor.mod.anankor;
-import com.anankor.mod.nature.client.ChunkyVoxelAlphabet.Layout;
-import com.anankor.mod.nature.client.ChunkyVoxelAlphabet.VoxelBlock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -15,7 +14,7 @@ import net.minecraft.util.Mth;
 
 /**
  * Open cosmic void with ringed planet, diagonal asteroid belt, rotating End-portal vortex,
- * and spiralling zero-gravity dimensional lettering for SPACE.
+ * and fragmented, separated glyph structures that converge into readable letters for SPACE.
  */
 final class SpaceNatureRevealRenderer implements NatureSceneRenderer {
     private static final float HEADING_START = 0.20f;
@@ -28,6 +27,71 @@ final class SpaceNatureRevealRenderer implements NatureSceneRenderer {
     private static final float AWAKEN_DURATION = 0.70f;
     private static final int ENV_W = 320;
     private static final int ENV_H = 180;
+    private static final int GLYPH_H = 10;
+
+    // Fragmented 7x10 glyph structures with intentional 1-cell structural breaks & orbital nodes
+    private static final Map<Character, String[]> SPACE_GLYPHS = Map.of(
+            'S', new String[]{
+                    " ##### ",
+                    "#      ",
+                    "#      ",
+                    " ####  ",
+                    "     # ",
+                    "     # ",
+                    "     # ",
+                    "#    # ",
+                    " ##### ",
+                    "   #   "
+            },
+            'P', new String[]{
+                    "#####  ",
+                    "#    # ",
+                    "#    # ",
+                    "#####  ",
+                    "       ",
+                    "#      ",
+                    "#      ",
+                    "#      ",
+                    "#      ",
+                    "#      "
+            },
+            'A', new String[]{
+                    "   #   ",
+                    "  # #  ",
+                    " #   # ",
+                    "#     #",
+                    "       ",
+                    "#######",
+                    "#     #",
+                    "#     #",
+                    "#     #",
+                    "#     #"
+            },
+            'C', new String[]{
+                    "  #### ",
+                    " #    #",
+                    "#      ",
+                    "#      ",
+                    "       ",
+                    "#      ",
+                    "#      ",
+                    " #    #",
+                    "  #### ",
+                    "       "
+            },
+            'E', new String[]{
+                    "###### ",
+                    "#      ",
+                    "#      ",
+                    "#####  ",
+                    "       ",
+                    "#      ",
+                    "#      ",
+                    "#      ",
+                    "###### ",
+                    "       "
+            }
+    );
 
     private static final Identifier ENV_COSMOS = tex("env_cosmos.png");
     private static final Identifier CREST_VORTEX = tex("crest_vortex.png");
@@ -37,15 +101,36 @@ final class SpaceNatureRevealRenderer implements NatureSceneRenderer {
             tex("space_voxel_2.png"), tex("space_voxel_3.png")
     };
 
-    private final Layout layout;
+    private final List<SpaceCell> cells = new ArrayList<>();
+    private final int gridWidth;
     private final List<Asteroid> backAsteroids = new ArrayList<>();
     private final List<Asteroid> frontAsteroids = new ArrayList<>();
     private final List<Star> stars = new ArrayList<>();
 
     SpaceNatureRevealRenderer(String natureName) {
-        this.layout = ChunkyVoxelAlphabet.build(natureName);
+        int gxCursor = 0;
+        for (int i = 0; i < natureName.length(); i++) {
+            char c = Character.toUpperCase(natureName.charAt(i));
+            String[] rows = SPACE_GLYPHS.get(c);
+            int gw = rows != null ? rows[0].length() : 7;
+            if (rows != null) {
+                for (int gy = 0; gy < rows.length; gy++) {
+                    String row = rows[gy];
+                    for (int gx = 0; gx < row.length(); gx++) {
+                        if (row.charAt(gx) == '#') {
+                            cells.add(new SpaceCell(i, gxCursor + gx, gy));
+                        }
+                    }
+                }
+            }
+            gxCursor += gw + 2;
+        }
+        this.gridWidth = Math.max(1, gxCursor - 2);
+        this.cells.sort((a, b) -> a.gridY() != b.gridY()
+                ? Integer.compare(a.gridY(), b.gridY())
+                : Integer.compare(a.gridX(), b.gridX()));
+
         Random rng = new Random(4049L);
-        // Diagonal asteroid belt sweeping from bottom-left (0.08, 0.82) to top-right (0.92, 0.18)
         for (int i = 0; i < 16; i++) {
             float t = i / 15.0f;
             float bx = Mth.lerp(t, 0.05f, 0.95f) + (rng.nextFloat() - 0.5f) * 0.14f;
@@ -71,7 +156,6 @@ final class SpaceNatureRevealRenderer implements NatureSceneRenderer {
         float px = Mth.sin(elapsed * 0.25f) * 6.0f;
         float py = Mth.cos(elapsed * 0.20f) * 3.0f;
 
-        // 1. Open cosmos with nebula & ringed planet (NO floor, NO border cliffs)
         graphics.pose().pushMatrix();
         graphics.pose().translate(-8.0f + px * 0.3f, -6.0f + py * 0.3f);
         graphics.pose().scale((width + 16.0f) / ENV_W, (height + 12.0f) / ENV_H);
@@ -80,14 +164,8 @@ final class SpaceNatureRevealRenderer implements NatureSceneRenderer {
 
         renderTwinklingStars(graphics, width, height, elapsed, masterAlpha);
         renderAsteroidList(graphics, backAsteroids, width, height, elapsed, masterAlpha, px * 0.7f, py * 0.7f);
-
-        // 2. Giant rotating End-Portal Vortex Crest directly behind the center title
         renderCentralVortexCrest(graphics, width, height, elapsed, masterAlpha);
-
-        // 3. Slender astral SPACE letters spiraling inward and floating in zero gravity
-        renderAstralVoxelTitle(graphics, width, height, elapsed, masterAlpha);
-
-        // 4. Foreground diagonal asteroids passing in front of outer corners for real depth
+        renderFragmentedTitle(graphics, width, height, elapsed, masterAlpha);
         renderAsteroidList(graphics, frontAsteroids, width, height, elapsed, masterAlpha, px * 1.4f, py * 1.2f);
         renderHeading(graphics, font, width, height, elapsed, masterAlpha, headingText);
         renderAwakened(graphics, font, width, height, elapsed, masterAlpha, awakenedText);
@@ -132,26 +210,25 @@ final class SpaceNatureRevealRenderer implements NatureSceneRenderer {
         graphics.pose().popMatrix();
     }
 
-    private void renderAstralVoxelTitle(GuiGraphicsExtractor graphics, int width, int height, float elapsed, float masterAlpha) {
+    private void renderFragmentedTitle(GuiGraphicsExtractor graphics, int width, int height, float elapsed, float masterAlpha) {
         if (elapsed < TITLE_START) return;
         float assemble = Mth.clamp((elapsed - TITLE_START) / TITLE_ASSEMBLE_DURATION, 0.0f, 1.0f);
 
-        // Slender, tall cosmic proportions centered inside the rotating End-Portal Vortex
-        int stepX = Mth.clamp((int) (width * 0.66f) / layout.gridWidth(), 5, 11);
-        int stepY = Math.round(stepX * 1.24f);
-        int originX = (width - layout.gridWidth() * stepX) / 2;
-        int originY = (int) (height * 0.50f) - (layout.gridHeight() * stepY) / 2;
+        int stepX = Mth.clamp((int) (width * 0.68f) / gridWidth, 5, 11);
+        int stepY = Math.round(stepX * 1.10f);
+        int originX = (width - gridWidth * stepX) / 2;
+        int originY = (int) (height * 0.50f) - (GLYPH_H * stepY) / 2;
 
-        for (VoxelBlock cell : layout.blocks()) {
+        for (SpaceCell cell : cells) {
             int hash = (cell.gridX() * 17 + cell.gridY() * 31) % 13;
             float delay = hash / 28.0f;
             float localT = Mth.clamp((assemble - delay) / 0.46f, 0.0f, 1.0f);
             if (localT <= 0.0f) continue;
 
             float e = easeOutQuart(localT);
-            float angle = (1.0f - e) * 3.8f + cell.gridX() * 0.4f;
-            float radius = (1.0f - e) * 72.0f;
-            float levitate = localT >= 1.0f ? Mth.sin(elapsed * 1.8f + cell.charIndex() * 0.9f) * 2.5f : 0.0f;
+            float angle = (1.0f - e) * 4.2f + cell.gridX() * 0.4f;
+            float radius = (1.0f - e) * 80.0f;
+            float levitate = localT >= 1.0f ? Mth.sin(elapsed * 1.8f + cell.charIndex() * 0.9f + (cell.gridY() < 4 ? 0.5f : 0.0f)) * 2.2f : 0.0f;
 
             float drawX = originX + cell.gridX() * stepX + Mth.cos(angle) * radius;
             float drawY = originY + cell.gridY() * stepY + Mth.sin(angle) * radius + levitate;
@@ -203,6 +280,9 @@ final class SpaceNatureRevealRenderer implements NatureSceneRenderer {
         int g = (int) Mth.lerp(t, (fromRgb >> 8) & 0xFF, (toRgb >> 8) & 0xFF);
         int b = (int) Mth.lerp(t, fromRgb & 0xFF, toRgb & 0xFF);
         return (r << 16) | (g << 8) | b;
+    }
+
+    private record SpaceCell(int charIndex, int gridX, int gridY) {
     }
 
     private record Asteroid(float x, float y, int size, float phase, float alpha) {

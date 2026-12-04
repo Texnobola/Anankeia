@@ -1,10 +1,9 @@
 package com.anankor.mod.nature.client;
 
 import com.anankor.mod.anankor;
-import com.anankor.mod.nature.client.ChunkyVoxelAlphabet.Layout;
-import com.anankor.mod.nature.client.ChunkyVoxelAlphabet.VoxelBlock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -15,7 +14,7 @@ import net.minecraft.util.Mth;
 
 /**
  * Soaring sunlit quartz cathedral with 140x140 Rose Window, rising grand staircase,
- * sweeping golden sunbeams, and tall regal gilded-quartz lettering for LIGHT.
+ * sweeping golden sunbeams, and symmetrical crystalline quartz-inspired lettering for LIGHT.
  */
 final class LightNatureRevealRenderer implements NatureSceneRenderer {
     private static final float HEADING_START = 0.20f;
@@ -28,6 +27,76 @@ final class LightNatureRevealRenderer implements NatureSceneRenderer {
     private static final float AWAKEN_DURATION = 0.70f;
     private static final int ENV_W = 320;
     private static final int ENV_H = 180;
+    private static final int GLYPH_H = 11;
+
+    // Symmetrical 7x11 crystalline & quartz-inspired glyphs with flared faceted serifs
+    private static final Map<Character, String[]> LIGHT_GLYPHS = Map.of(
+            'L', new String[]{
+                    "###    ",
+                    " #     ",
+                    " #     ",
+                    " #     ",
+                    " #     ",
+                    " #     ",
+                    " #     ",
+                    " #     ",
+                    " #    #",
+                    " ######",
+                    "#######"
+            },
+            'I', new String[]{
+                    "#######",
+                    " ##### ",
+                    "   #   ",
+                    "   #   ",
+                    "   #   ",
+                    "   #   ",
+                    "   #   ",
+                    "   #   ",
+                    "   #   ",
+                    " ##### ",
+                    "#######"
+            },
+            'G', new String[]{
+                    "  ###  ",
+                    " ##### ",
+                    "##   ##",
+                    "#      ",
+                    "#      ",
+                    "#  ####",
+                    "#   # #",
+                    "#     #",
+                    "##   ##",
+                    " ##### ",
+                    "  ###  "
+            },
+            'H', new String[]{
+                    "### ###",
+                    " #   # ",
+                    " #   # ",
+                    " #   # ",
+                    " #   # ",
+                    "#######",
+                    " #   # ",
+                    " #   # ",
+                    " #   # ",
+                    " #   # ",
+                    "### ###"
+            },
+            'T', new String[]{
+                    "#######",
+                    "#  #  #",
+                    "   #   ",
+                    "   #   ",
+                    "   #   ",
+                    "   #   ",
+                    "   #   ",
+                    "   #   ",
+                    "   #   ",
+                    "  ###  ",
+                    "  ###  "
+            }
+    );
 
     private static final Identifier ENV_CATHEDRAL = tex("env_cathedral.png");
     private static final Identifier CREST_ROSE = tex("crest_rose.png");
@@ -36,11 +105,33 @@ final class LightNatureRevealRenderer implements NatureSceneRenderer {
             tex("light_voxel_2.png"), tex("light_voxel_3.png")
     };
 
-    private final Layout layout;
+    private final List<LightCell> cells = new ArrayList<>();
+    private final int gridWidth;
     private final List<SunMote> sunMotes = new ArrayList<>();
 
     LightNatureRevealRenderer(String natureName) {
-        this.layout = ChunkyVoxelAlphabet.build(natureName);
+        int gxCursor = 0;
+        for (int i = 0; i < natureName.length(); i++) {
+            char c = Character.toUpperCase(natureName.charAt(i));
+            String[] rows = LIGHT_GLYPHS.get(c);
+            int gw = rows != null ? rows[0].length() : 7;
+            if (rows != null) {
+                for (int gy = 0; gy < rows.length; gy++) {
+                    String row = rows[gy];
+                    for (int gx = 0; gx < row.length(); gx++) {
+                        if (row.charAt(gx) == '#') {
+                            cells.add(new LightCell(i, gxCursor + gx, gy));
+                        }
+                    }
+                }
+            }
+            gxCursor += gw + 2;
+        }
+        this.gridWidth = Math.max(1, gxCursor - 2);
+        this.cells.sort((a, b) -> a.gridY() != b.gridY()
+                ? Integer.compare(a.gridY(), b.gridY())
+                : Integer.compare(a.gridX(), b.gridX()));
+
         Random rng = new Random(6049L);
         for (int i = 0; i < 36; i++) {
             sunMotes.add(new SunMote(rng.nextFloat(), rng.nextFloat(),
@@ -58,19 +149,13 @@ final class LightNatureRevealRenderer implements NatureSceneRenderer {
             GuiGraphicsExtractor graphics, Font font, int width, int height,
             float elapsed, float masterAlpha, Component headingText, Component awakenedText
     ) {
-        // 1. High-key indoor quartz cathedral with lancet windows and grand staircase
         graphics.pose().pushMatrix();
         graphics.pose().scale(width / (float) ENV_W, height / (float) ENV_H);
         graphics.blit(RenderPipelines.GUI_TEXTURED, ENV_CATHEDRAL, 0, 0, 0, 0, ENV_W, ENV_H, ENV_W, ENV_H, withAlpha(0xFFFFFF, masterAlpha));
         graphics.pose().popMatrix();
 
-        // 2. Massive Golden Stained-Glass Rose Window built into the upper cathedral wall
         renderCathedralRoseWindow(graphics, width, height, elapsed, masterAlpha);
-
-        // 3. Tall regal LIGHT voxel letters crystallizing above the grand staircase (y = 0.65)
         renderRegalQuartzTitle(graphics, width, height, elapsed, masterAlpha);
-
-        // 4. Sweeping diagonal golden sunbeams passing IN FRONT OF the cathedral & title
         renderSweepingSunbeams(graphics, width, height, elapsed, masterAlpha);
         renderSunMotes(graphics, width, height, elapsed, masterAlpha);
         renderHeading(graphics, font, width, height, elapsed, masterAlpha, headingText);
@@ -94,17 +179,15 @@ final class LightNatureRevealRenderer implements NatureSceneRenderer {
         if (elapsed < TITLE_START) return;
         float assemble = Mth.clamp((elapsed - TITLE_START) / TITLE_ASSEMBLE_DURATION, 0.0f, 1.0f);
 
-        // Tall cathedral proportions resting cleanly above the grand staircase
-        int stepX = Mth.clamp((int) (width * 0.64f) / layout.gridWidth(), 5, 11);
-        int stepY = Math.round(stepX * 1.24f);
-        int originX = (width - layout.gridWidth() * stepX) / 2;
-        int originY = (int) (height * 0.66f) - (layout.gridHeight() * stepY) / 2;
+        int stepX = Mth.clamp((int) (width * 0.64f) / gridWidth, 4, 9);
+        int stepY = Math.round(stepX * 1.08f);
+        int originX = (width - gridWidth * stepX) / 2;
+        int originY = (int) (height * 0.66f) - (GLYPH_H * stepY) / 2;
 
-        for (VoxelBlock cell : layout.blocks()) {
-            float normX = cell.gridX() / (float) Math.max(1, layout.gridWidth());
-            float normY = cell.gridY() / (float) Math.max(1, layout.gridHeight() - 1);
-            // Sweeping left-to-right + top-down solar crystallization
-            float delay = normX * 0.34f + normY * 0.22f;
+        for (LightCell cell : cells) {
+            float normX = cell.gridX() / (float) Math.max(1, gridWidth);
+            float normY = cell.gridY() / (float) Math.max(1, GLYPH_H - 1);
+            float delay = Math.abs(normX - 0.5f) * 0.42f + normY * 0.18f;
             float localT = Mth.clamp((assemble - delay) / 0.42f, 0.0f, 1.0f);
             if (localT <= 0.0f) continue;
 
@@ -183,6 +266,9 @@ final class LightNatureRevealRenderer implements NatureSceneRenderer {
         int g = (int) Mth.lerp(t, (fromRgb >> 8) & 0xFF, (toRgb >> 8) & 0xFF);
         int b = (int) Mth.lerp(t, fromRgb & 0xFF, toRgb & 0xFF);
         return (r << 16) | (g << 8) | b;
+    }
+
+    private record LightCell(int charIndex, int gridX, int gridY) {
     }
 
     private record SunMote(float x, float y, float vx, float vy, int size, float phase) {

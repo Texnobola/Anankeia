@@ -1,10 +1,9 @@
 package com.anankor.mod.nature.client;
 
 import com.anankor.mod.anankor;
-import com.anankor.mod.nature.client.ChunkyVoxelAlphabet.Layout;
-import com.anankor.mod.nature.client.ChunkyVoxelAlphabet.VoxelBlock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -15,7 +14,8 @@ import net.minecraft.util.Mth;
 
 /**
  * Bleak Souls-like abyssal chasm with broken blackstone bridge spans, stark negative space,
- * unanchored eclipse crown, and fog-veiled monolith lettering for DARK.
+ * unanchored eclipse crown, and imposing incomplete blackstone monolith lettering revealed
+ * through a moving void effect for DARK.
  */
 final class DarkNatureRevealRenderer implements NatureSceneRenderer {
     private static final float HEADING_START = 0.20f;
@@ -23,11 +23,72 @@ final class DarkNatureRevealRenderer implements NatureSceneRenderer {
     private static final float ECLIPSE_START = 0.35f;
     private static final float ECLIPSE_DURATION = 0.90f;
     private static final float TITLE_START = 0.70f;
-    private static final float TITLE_ASSEMBLE_DURATION = 1.80f;
+    private static final float TITLE_ASSEMBLE_DURATION = 1.85f;
     private static final float AWAKEN_START = 2.75f;
     private static final float AWAKEN_DURATION = 0.80f;
     private static final int ENV_W = 320;
     private static final int ENV_H = 180;
+    private static final int GLYPH_H = 12;
+
+    // Imposing 7x12 incomplete blackstone monolith glyphs with intentional weathered stone notches
+    private static final Map<Character, String[]> DARK_GLYPHS = Map.of(
+            'D', new String[]{
+                    "#####  ",
+                    "###### ",
+                    "##   ##",
+                    "##   ##",
+                    "##   ##",
+                    "     ##",
+                    "##   ##",
+                    "##   ##",
+                    "##   ##",
+                    "##   ##",
+                    "###### ",
+                    "####   "
+            },
+            'A', new String[]{
+                    "  ###  ",
+                    " ##### ",
+                    "##   ##",
+                    "##   ##",
+                    "##   ##",
+                    "#######",
+                    "##     ",
+                    "##   ##",
+                    "##   ##",
+                    "##   ##",
+                    "##   ##",
+                    "##   ##"
+            },
+            'R', new String[]{
+                    "###### ",
+                    "#######",
+                    "##   ##",
+                    "##   ##",
+                    "##   ##",
+                    "###### ",
+                    "####   ",
+                    "## ##  ",
+                    "##  ## ",
+                    "##   ##",
+                    "##    #",
+                    "##   ##"
+            },
+            'K', new String[]{
+                    "##   ##",
+                    "##   ##",
+                    "##  ## ",
+                    "## ##  ",
+                    "####   ",
+                    "###    ",
+                    "####   ",
+                    "## ##  ",
+                    "##  ## ",
+                    "##   ##",
+                    "     ##",
+                    "##   ##"
+            }
+    );
 
     private static final Identifier ENV_ABYSS = tex("env_abyss.png");
     private static final Identifier BROKEN_BRIDGE = tex("broken_bridge.png");
@@ -37,11 +98,33 @@ final class DarkNatureRevealRenderer implements NatureSceneRenderer {
             tex("dark_voxel_2.png"), tex("dark_voxel_3.png")
     };
 
-    private final Layout layout;
+    private final List<DarkCell> cells = new ArrayList<>();
+    private final int gridWidth;
     private final List<SoulWisp> wisps = new ArrayList<>();
 
     DarkNatureRevealRenderer(String natureName) {
-        this.layout = ChunkyVoxelAlphabet.build(natureName);
+        int gxCursor = 0;
+        for (int i = 0; i < natureName.length(); i++) {
+            char c = Character.toUpperCase(natureName.charAt(i));
+            String[] rows = DARK_GLYPHS.get(c);
+            int gw = rows != null ? rows[0].length() : 7;
+            if (rows != null) {
+                for (int gy = 0; gy < rows.length; gy++) {
+                    String row = rows[gy];
+                    for (int gx = 0; gx < row.length(); gx++) {
+                        if (row.charAt(gx) == '#') {
+                            cells.add(new DarkCell(i, gxCursor + gx, gy));
+                        }
+                    }
+                }
+            }
+            gxCursor += gw + 3;
+        }
+        this.gridWidth = Math.max(1, gxCursor - 3);
+        this.cells.sort((a, b) -> a.gridY() != b.gridY()
+                ? Integer.compare(a.gridY(), b.gridY())
+                : Integer.compare(a.gridX(), b.gridX()));
+
         Random rng = new Random(7049L);
         for (int i = 0; i < 24; i++) {
             wisps.add(new SoulWisp(rng.nextFloat(), rng.nextFloat(),
@@ -62,27 +145,20 @@ final class DarkNatureRevealRenderer implements NatureSceneRenderer {
         float px = Mth.sin(elapsed * 0.18f) * 3.0f;
         float py = Mth.cos(elapsed * 0.14f) * 1.5f;
 
-        // 1. Oppressive dark abyss with 75% negative space
         graphics.pose().pushMatrix();
         graphics.pose().translate(-6.0f + px * 0.4f, -4.0f + py * 0.4f);
         graphics.pose().scale((width + 12.0f) / ENV_W, (height + 8.0f) / ENV_H);
         graphics.blit(RenderPipelines.GUI_TEXTURED, ENV_ABYSS, 0, 0, 0, 0, ENV_W, ENV_H, ENV_W, ENV_H, withAlpha(0xFFFFFF, masterAlpha));
         graphics.pose().popMatrix();
 
-        // 2. Broken blackstone bridge jutting from left & right over an empty center chasm
         graphics.pose().pushMatrix();
         graphics.pose().translate(-8.0f + px, -4.0f + py);
         graphics.pose().scale((width + 16.0f) / ENV_W, (height + 10.0f) / ENV_H);
         graphics.blit(RenderPipelines.GUI_TEXTURED, BROKEN_BRIDGE, 0, 0, 0, 0, ENV_W, ENV_H, ENV_W, ENV_H, withAlpha(0xFFFFFF, masterAlpha));
         graphics.pose().popMatrix();
 
-        // 3. Stark unanchored Eclipse Crown looming quietly above the chasm
         renderEclipseCrest(graphics, width, height, elapsed, masterAlpha);
-
-        // 4. Tall, stark DARK monolith letters emerging out of chasm shadow
         renderAbyssalTitle(graphics, width, height, elapsed, masterAlpha);
-
-        // 5. Slow dark chasm fog ribbons drifting IN FRONT OF the lower half of the letters
         renderForegroundChasmFog(graphics, width, height, elapsed, masterAlpha);
         renderSoulWisps(graphics, width, height, elapsed, masterAlpha);
         renderHeading(graphics, font, width, height, elapsed, masterAlpha, headingText);
@@ -106,22 +182,29 @@ final class DarkNatureRevealRenderer implements NatureSceneRenderer {
         if (elapsed < TITLE_START) return;
         float assemble = Mth.clamp((elapsed - TITLE_START) / TITLE_ASSEMBLE_DURATION, 0.0f, 1.0f);
 
-        // Tall, imposing blackstone monolith proportions hanging across the broken-bridge chasm
-        int stepX = Mth.clamp((int) (width * 0.64f) / layout.gridWidth(), 5, 11);
-        int stepY = Math.round(stepX * 1.28f);
-        int originX = (width - layout.gridWidth() * stepX) / 2;
-        int originY = (int) (height * 0.56f) - (layout.gridHeight() * stepY) / 2;
+        int stepX = Mth.clamp((int) (width * 0.68f) / gridWidth, 4, 9);
+        int stepY = Math.round(stepX * 1.10f);
+        int totalW = gridWidth * stepX;
+        int totalH = GLYPH_H * stepY;
+        int originX = (width - totalW) / 2;
+        int originY = (int) (height * 0.59f) - totalH / 2;
 
-        for (VoxelBlock cell : layout.blocks()) {
-            float normX = cell.gridX() / (float) Math.max(1, layout.gridWidth());
-            float delay = normX * 0.50f;
-            float localT = Mth.clamp((assemble - delay) / 0.50f, 0.0f, 1.0f);
-            if (localT <= 0.0f) continue;
+        // Moving void-shadow sweep unveiling the imposing monoliths from right to left
+        float voidWave = easeInOutSine(assemble);
+        int sweepLeft = (int) Mth.lerp(voidWave, originX + totalW + 24, originX - 24);
+        if (sweepLeft >= originX + totalW + 16) {
+            return;
+        }
 
-            float e = easeInOutSine(localT);
+        graphics.enableScissor(Math.max(0, sweepLeft), originY - 12, Math.min(width, originX + totalW + 20), originY + totalH + 16);
+        for (DarkCell cell : cells) {
+            float normX = cell.gridX() / (float) Math.max(1, gridWidth);
+            float distFromFront = Mth.clamp((normX * totalW + originX - sweepLeft) / (totalW * 0.35f), 0.0f, 1.0f);
+            float e = easeInOutSine(distFromFront);
+            if (e <= 0.01f) continue;
+
             float drawX = originX + cell.gridX() * stepX;
-            float drawY = originY + cell.gridY() * stepY + (1.0f - e) * 10.0f;
-
+            float drawY = originY + cell.gridY() * stepY;
             int frame = ((int) (elapsed * 2.2f + cell.gridX() * 0.3f + cell.gridY() * 0.3f)) & 3;
             int tint = blendColors(0xFF0A0810, 0xFFFFFFFF, e);
 
@@ -132,6 +215,7 @@ final class DarkNatureRevealRenderer implements NatureSceneRenderer {
                     withAlpha(tint, masterAlpha * e));
             graphics.pose().popMatrix();
         }
+        graphics.disableScissor();
     }
 
     private void renderForegroundChasmFog(GuiGraphicsExtractor graphics, int width, int height, float elapsed, float masterAlpha) {
@@ -191,6 +275,9 @@ final class DarkNatureRevealRenderer implements NatureSceneRenderer {
         int g = (int) Mth.lerp(t, (fromRgb >> 8) & 0xFF, (toRgb >> 8) & 0xFF);
         int b = (int) Mth.lerp(t, fromRgb & 0xFF, toRgb & 0xFF);
         return (r << 16) | (g << 8) | b;
+    }
+
+    private record DarkCell(int charIndex, int gridX, int gridY) {
     }
 
     private record SoulWisp(float x, float y, float vx, float vy, int size, float phase) {

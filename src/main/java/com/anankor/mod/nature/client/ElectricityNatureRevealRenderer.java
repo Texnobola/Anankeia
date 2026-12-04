@@ -1,10 +1,9 @@
 package com.anankor.mod.nature.client;
 
 import com.anankor.mod.anankor;
-import com.anankor.mod.nature.client.ChunkyVoxelAlphabet.Layout;
-import com.anankor.mod.nature.client.ChunkyVoxelAlphabet.VoxelBlock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -15,7 +14,7 @@ import net.minecraft.util.Mth;
 
 /**
  * High-altitude jagged storm ridge, rolling thunderheads, left-ridge twin copper pylon crest,
- * and chain-lightning letter ignition in the upper storm sky for ELECTRICITY.
+ * and angular stepped lettering with branching electrical paths for ELECTRICITY.
  */
 final class ElectricityNatureRevealRenderer implements NatureSceneRenderer {
     private static final float HEADING_START = 0.20f;
@@ -28,6 +27,95 @@ final class ElectricityNatureRevealRenderer implements NatureSceneRenderer {
     private static final float AWAKEN_DURATION = 0.65f;
     private static final int ENV_W = 320;
     private static final int ENV_H = 180;
+    private static final int GLYPH_H = 10;
+
+    // Angular 6x10 stepped lightning-cut glyphs with sharp diagonal breaks
+    private static final Map<Character, String[]> ELEC_GLYPHS = Map.of(
+            'E', new String[]{
+                    " #####",
+                    "##    ",
+                    "#     ",
+                    "#     ",
+                    "####  ",
+                    " #    ",
+                    "#     ",
+                    "#     ",
+                    "##    ",
+                    " #####"
+            },
+            'L', new String[]{
+                    "#     ",
+                    "#     ",
+                    "#     ",
+                    "#     ",
+                    "#     ",
+                    "#     ",
+                    "#     ",
+                    "##    ",
+                    " ###  ",
+                    "  ####"
+            },
+            'C', new String[]{
+                    "  ####",
+                    " #    ",
+                    "#     ",
+                    "#     ",
+                    "#     ",
+                    "#     ",
+                    "#     ",
+                    "#     ",
+                    " #    ",
+                    "  ####"
+            },
+            'T', new String[]{
+                    "######",
+                    "   #  ",
+                    "  #   ",
+                    "  ##  ",
+                    "   #  ",
+                    "  #   ",
+                    "  ##  ",
+                    "  #   ",
+                    "  #   ",
+                    "  #   "
+            },
+            'R', new String[]{
+                    "####  ",
+                    "#   # ",
+                    "#    #",
+                    "#   # ",
+                    "####  ",
+                    "# #   ",
+                    "#  #  ",
+                    "#   # ",
+                    "#    #",
+                    "#    #"
+            },
+            'I', new String[]{
+                    " #### ",
+                    "  #   ",
+                    "   #  ",
+                    "  #   ",
+                    "  ##  ",
+                    "   #  ",
+                    "  #   ",
+                    "  #   ",
+                    "  #   ",
+                    " #### "
+            },
+            'Y', new String[]{
+                    "#    #",
+                    "#    #",
+                    " #  # ",
+                    "  ##  ",
+                    "   #  ",
+                    "  #   ",
+                    "  ##  ",
+                    "  #   ",
+                    "  #   ",
+                    "  #   "
+            }
+    );
 
     private static final Identifier ENV_STORM_RIDGE = tex("env_storm_ridge.png");
     private static final Identifier STORM_CLOUDS = tex("storm_clouds.png");
@@ -41,11 +129,33 @@ final class ElectricityNatureRevealRenderer implements NatureSceneRenderer {
             tex("elec_voxel_2.png"), tex("elec_voxel_3.png")
     };
 
-    private final Layout layout;
+    private final List<ElecCell> cells = new ArrayList<>();
+    private final int gridWidth;
     private final List<Spark> sparks = new ArrayList<>();
 
     ElectricityNatureRevealRenderer(String natureName) {
-        this.layout = ChunkyVoxelAlphabet.build(natureName);
+        int gxCursor = 0;
+        for (int i = 0; i < natureName.length(); i++) {
+            char c = Character.toUpperCase(natureName.charAt(i));
+            String[] rows = ELEC_GLYPHS.get(c);
+            int gw = rows != null ? rows[0].length() : 6;
+            if (rows != null) {
+                for (int gy = 0; gy < rows.length; gy++) {
+                    String row = rows[gy];
+                    for (int gx = 0; gx < row.length(); gx++) {
+                        if (row.charAt(gx) == '#') {
+                            cells.add(new ElecCell(i, gxCursor + gx, gy));
+                        }
+                    }
+                }
+            }
+            gxCursor += gw + 2;
+        }
+        this.gridWidth = Math.max(1, gxCursor - 2);
+        this.cells.sort((a, b) -> a.gridY() != b.gridY()
+                ? Integer.compare(a.gridY(), b.gridY())
+                : Integer.compare(a.gridX(), b.gridX()));
+
         Random rng = new Random(5049L);
         for (int i = 0; i < 32; i++) {
             sparks.add(new Spark(rng.nextFloat(), rng.nextFloat(), (rng.nextFloat() - 0.5f) * 0.12f,
@@ -62,29 +172,22 @@ final class ElectricityNatureRevealRenderer implements NatureSceneRenderer {
             GuiGraphicsExtractor graphics, Font font, int width, int height,
             float elapsed, float masterAlpha, Component headingText, Component awakenedText
     ) {
-        // 1. Jagged dark mountain ridge silhouette at bottom third
         graphics.pose().pushMatrix();
         graphics.pose().scale(width / (float) ENV_W, height / (float) ENV_H);
         graphics.blit(RenderPipelines.GUI_TEXTURED, ENV_STORM_RIDGE, 0, 0, 0, 0, ENV_W, ENV_H, ENV_W, ENV_H, withAlpha(0xFFFFFF, masterAlpha));
         graphics.pose().popMatrix();
 
-        // 2. Rolling thunderheads across the top sky
         renderRollingClouds(graphics, width, height, elapsed, masterAlpha);
 
-        // 3. Storm flash when lightning strikes
         float strikeCycle = (elapsed * 1.1f) % 2.1f;
         if (strikeCycle < 0.15f) {
             float flash = (1.0f - strikeCycle / 0.15f) * 0.22f;
             graphics.fill(0, 0, width, height, withAlpha(0xBAE6FD, masterAlpha * flash));
         }
 
-        // 4. Chain-lightning energized ELECTRICITY title across the upper storm sky (y = 0.36)
         renderChainLightningTitle(graphics, width, height, elapsed, masterAlpha);
-
-        // 5. Twin-Coil Copper Pylon Crest mounted on the LEFT mountain ridge (y = 0.72) + lightning fork on right peak
         renderRidgePylonCrest(graphics, width, height, elapsed, masterAlpha);
         renderMountainLightningFork(graphics, width, height, elapsed, masterAlpha);
-
         renderSparks(graphics, width, height, elapsed, masterAlpha);
         renderHeading(graphics, font, width, height, elapsed, masterAlpha, headingText);
         renderAwakened(graphics, font, width, height, elapsed, masterAlpha, awakenedText);
@@ -108,21 +211,28 @@ final class ElectricityNatureRevealRenderer implements NatureSceneRenderer {
         if (elapsed < TITLE_START) return;
         float assemble = Mth.clamp((elapsed - TITLE_START) / TITLE_ASSEMBLE_DURATION, 0.0f, 1.0f);
 
-        int stepX = Mth.clamp((int) (width * 0.80f) / layout.gridWidth(), 4, 11);
+        int stepX = Mth.clamp((int) (width * 0.80f) / gridWidth, 4, 10);
         int stepY = stepX;
-        int originX = (width - layout.gridWidth() * stepX) / 2;
-        int originY = (int) (height * 0.38f) - (layout.gridHeight() * stepY) / 2;
+        int originX = (width - gridWidth * stepX) / 2;
+        int originY = (int) (height * 0.38f) - (GLYPH_H * stepY) / 2;
 
-        // Horizontal chain-lightning beam sweeping across the title baseline during assembly
         if (assemble > 0.02f && assemble < 0.96f) {
-            int arcEndX = originX + (int) (layout.gridWidth() * stepX * assemble);
-            int arcY = originY + (layout.gridHeight() * stepY) / 2;
+            int arcEndX = originX + (int) (gridWidth * stepX * assemble);
+            int arcY = originY + (GLYPH_H * stepY) / 2;
             graphics.fill(originX, arcY - 2, arcEndX, arcY + 2, withAlpha(0x38BDF8, masterAlpha * 0.65f));
             graphics.fill(originX, arcY - 1, arcEndX, arcY + 1, withAlpha(0xFFFFFF, masterAlpha * 0.95f));
         }
 
-        for (VoxelBlock cell : layout.blocks()) {
-            float normX = cell.gridX() / (float) Math.max(1, layout.gridWidth());
+        // Branching electrical path arcs jumping across letter terminals after assembly
+        if (assemble >= 0.95f && ((int) (elapsed * 7.0f)) % 4 == 0) {
+            int bx = originX + (((int) (elapsed * 13.0f)) % Math.max(1, gridWidth - 8)) * stepX;
+            int by = originY + 2 * stepY;
+            graphics.fill(bx, by, bx + stepX * 5, by + 2, withAlpha(0xBAE6FD, masterAlpha * 0.85f));
+            graphics.fill(bx + stepX * 2, by - stepY * 2, bx + stepX * 2 + 2, by + stepY * 2, withAlpha(0x7DD3FC, masterAlpha * 0.75f));
+        }
+
+        for (ElecCell cell : cells) {
+            float normX = cell.gridX() / (float) Math.max(1, gridWidth);
             float delay = normX * 0.56f;
             float localT = Mth.clamp((assemble - delay) / 0.28f, 0.0f, 1.0f);
             if (localT <= 0.0f) continue;
@@ -165,7 +275,6 @@ final class ElectricityNatureRevealRenderer implements NatureSceneRenderer {
         graphics.blit(RenderPipelines.GUI_TEXTURED, CREST_SPARKS[sparkFrame], 40, 12, 0, 0, 32, 32, 32, 32, tint);
         graphics.pose().popMatrix();
 
-        // Horizontal arc leaping between the two copper coils
         if (((int) (elapsed * 10.0f)) % 3 == 0) {
             int yArc = py + 8 * scale;
             graphics.fill(px + 18 * scale, yArc, px + 94 * scale, yArc + 2, withAlpha(0xBAE6FD, masterAlpha * p));
@@ -233,6 +342,9 @@ final class ElectricityNatureRevealRenderer implements NatureSceneRenderer {
 
     private static int withAlpha(int rgb, float alpha) {
         return (Mth.clamp((int) (alpha * 255.0f), 0, 255) << 24) | (rgb & 0x00FFFFFF);
+    }
+
+    private record ElecCell(int charIndex, int gridX, int gridY) {
     }
 
     private record Spark(float x, float y, float vx, float vy, int size, float phase) {
