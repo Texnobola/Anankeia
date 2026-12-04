@@ -99,6 +99,19 @@ public final class FireballAbility {
         );
     }
 
+    public static int getRemainingCooldownTicks(ServerPlayer player) {
+        if (!(player.level() instanceof ServerLevel serverLevel)) {
+            return 0;
+        }
+        int currentTick = serverLevel.getServer().getTickCount();
+        int cooldownUntil = COOLDOWN_UNTIL_TICK.getOrDefault(player.getUUID(), Integer.MIN_VALUE);
+        return Math.max(0, cooldownUntil - currentTick);
+    }
+
+    public static void clearCooldown(ServerPlayer player) {
+        COOLDOWN_UNTIL_TICK.remove(player.getUUID());
+    }
+
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         COOLDOWN_UNTIL_TICK.clear();
