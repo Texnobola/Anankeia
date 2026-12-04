@@ -4,8 +4,11 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import io.netty.buffer.ByteBuf;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 
 /**
  * Persistent Nature data stored on a player.
@@ -33,6 +36,16 @@ public record PlayerNatureData(List<Nature> natures) {
                             .forGetter(PlayerNatureData::natures)
             ).apply(instance, PlayerNatureData::new)
     );
+
+    private static final StreamCodec<ByteBuf, Nature> NATURE_STREAM_CODEC =
+            ByteBufCodecs.idMapper(index -> Nature.values()[index], Nature::ordinal);
+
+    public static final StreamCodec<ByteBuf, PlayerNatureData> STREAM_CODEC =
+            StreamCodec.composite(
+                    NATURE_STREAM_CODEC.apply(ByteBufCodecs.list()),
+                    PlayerNatureData::natures,
+                    PlayerNatureData::new
+            );
 
     public PlayerNatureData {
         natures = List.copyOf(natures);

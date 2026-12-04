@@ -18,6 +18,7 @@ public final class NatureAttachments {
             () -> AttachmentType.builder(() -> PlayerNatureData.EMPTY)
                     .serialize(PlayerNatureData.MAP_CODEC)
                     .copyOnDeath()
+                    .sync((holder, to) -> holder == to, PlayerNatureData.STREAM_CODEC)
                     .build()
     );
 
