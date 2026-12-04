@@ -14,13 +14,14 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
 /**
- * Underwater prismarine temple voxel-cinematic presentation for the WATER Nature.
+ * Low-angle underwater trench with rippling surface overhead, left-side prismarine monument,
+ * circular conduit crest, and buoyant fluid-wave lettering for WATER.
  */
 final class WaterNatureRevealRenderer implements NatureSceneRenderer {
     private static final float HEADING_START = 0.20f;
     private static final float HEADING_DURATION = 0.55f;
-    private static final float SHRINE_START = 0.30f;
-    private static final float SHRINE_DURATION = 0.75f;
+    private static final float CREST_START = 0.30f;
+    private static final float CREST_DURATION = 0.80f;
     private static final float TITLE_START = 0.65f;
     private static final float TITLE_ASSEMBLE_DURATION = 1.65f;
     private static final float AWAKEN_START = 2.60f;
@@ -28,26 +29,29 @@ final class WaterNatureRevealRenderer implements NatureSceneRenderer {
     private static final int ENV_W = 320;
     private static final int ENV_H = 180;
 
-    private static final Identifier SKY_OCEAN = tex("sky_ocean.png");
-    private static final Identifier RUINS_MID = tex("ruins_mid.png");
-    private static final Identifier LEDGE_FORE = tex("ledge_fore.png");
+    private static final Identifier ENV_TRENCH = tex("env_trench.png");
+    private static final Identifier MONUMENT_LEFT = tex("monument_left.png");
     private static final Identifier WATER_FLOW = tex("water_flow.png");
-    private static final Identifier PRISMARINE_PILLAR = tex("prismarine_pillar.png");
-    private static final Identifier CREST_SHRINE = tex("crest_shrine.png");
-    private static final Identifier[][] VOXEL_CUBES = buildGrid("voxel_v", "_f", 4, 4);
-    private static final Identifier[] CREST_HEARTS = buildSeq("crest_heart_", 4);
+    private static final Identifier CREST_CONDUIT = tex("crest_conduit.png");
+    private static final Identifier[] CREST_HEARTS = {
+            tex("crest_heart_0.png"), tex("crest_heart_1.png"),
+            tex("crest_heart_2.png"), tex("crest_heart_3.png")
+    };
+    private static final Identifier[] WATER_VOXELS = {
+            tex("water_voxel_0.png"), tex("water_voxel_1.png"),
+            tex("water_voxel_2.png"), tex("water_voxel_3.png")
+    };
 
     private final Layout layout;
     private final List<Bubble> bubbles = new ArrayList<>();
 
     WaterNatureRevealRenderer(String natureName) {
         this.layout = ChunkyVoxelAlphabet.build(natureName);
-        Random rng = new Random(2201L);
-        for (int i = 0; i < 42; i++) {
+        Random rng = new Random(2049L);
+        for (int i = 0; i < 40; i++) {
             bubbles.add(new Bubble(
-                    rng.nextFloat(),
-                    rng.nextFloat(),
-                    0.05f + rng.nextFloat() * 0.10f,
+                    rng.nextFloat(), rng.nextFloat(),
+                    0.05f + rng.nextFloat() * 0.11f,
                     2 + rng.nextInt(3) * 2,
                     rng.nextFloat() * 6.28f
             ));
@@ -58,209 +62,137 @@ final class WaterNatureRevealRenderer implements NatureSceneRenderer {
         return Identifier.fromNamespaceAndPath(anankor.MODID, "textures/gui/nature/water/" + name);
     }
 
-    private static Identifier[][] buildGrid(String prefix, String mid, int a, int b) {
-        Identifier[][] arr = new Identifier[a][b];
-        for (int i = 0; i < a; i++)
-            for (int j = 0; j < b; j++) arr[i][j] = tex(prefix + i + mid + j + ".png");
-        return arr;
-    }
-
-    private static Identifier[] buildSeq(String prefix, int count) {
-        Identifier[] arr = new Identifier[count];
-        for (int i = 0; i < count; i++) arr[i] = tex(prefix + i + ".png");
-        return arr;
-    }
-
     @Override
     public void render(
             GuiGraphicsExtractor graphics, Font font, int width, int height,
             float elapsed, float masterAlpha, Component headingText, Component awakenedText
     ) {
-        float px = Mth.sin(elapsed * 0.42f) * 5.0f;
+        float px = Mth.sin(elapsed * 0.40f) * 5.0f;
         float py = Mth.cos(elapsed * 0.30f) * 2.5f;
 
-        renderOceanBackdrop(graphics, width, height, elapsed, masterAlpha, px * 0.4f, py * 0.4f);
-        renderCausticRays(graphics, width, height, elapsed, masterAlpha);
-        renderCentralTempleSpire(graphics, width, height, elapsed, masterAlpha, px * 0.65f);
-        renderFlowingCurrents(graphics, width, height, elapsed, masterAlpha, px * 0.9f);
-        renderMidgroundRuins(graphics, width, height, masterAlpha, px * 0.9f, py * 0.7f);
-        renderLiquidVoxelTitle(graphics, width, height, elapsed, masterAlpha);
-        renderForegroundLedge(graphics, width, height, masterAlpha, px * 1.6f, py * 1.2f);
-        renderBubbles(graphics, width, height, elapsed, masterAlpha);
+        // 1. Deep ocean trench backdrop + rippling overhead water surface
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(-9.0f + px * 0.4f, -6.0f + py * 0.4f);
+        graphics.pose().scale((width + 18.0f) / ENV_W, (height + 12.0f) / ENV_H);
+        graphics.blit(RenderPipelines.GUI_TEXTURED, ENV_TRENCH, 0, 0, 0, 0, ENV_W, ENV_H, ENV_W, ENV_H, withAlpha(0xFFFFFF, masterAlpha));
+        graphics.pose().popMatrix();
+
+        renderOverheadSurfaceWaves(graphics, width, height, elapsed, masterAlpha);
+        renderBackCaustics(graphics, width, height, elapsed, masterAlpha);
+
+        // 2. Asymmetric left-side sunken prismarine monument & sloping trench seabed
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(-12.0f + px * 0.9f, -4.0f + py * 0.7f);
+        graphics.pose().scale((width + 24.0f) / ENV_W, (height + 14.0f) / ENV_H);
+        graphics.blit(RenderPipelines.GUI_TEXTURED, MONUMENT_LEFT, 0, 0, 0, 0, ENV_W, ENV_H, ENV_W, ENV_H, withAlpha(0xFFFFFF, masterAlpha));
+        graphics.pose().popMatrix();
+
+        // 3. Circular Conduit Ring Crest anchored above the left-side monument
+        renderConduitCrest(graphics, width, height, elapsed, masterAlpha, px * 0.9f);
+
+        // 4. Fluid tall-proportioned WATER title emerging from the ocean current on right-center
+        renderFluidTitle(graphics, width, height, elapsed, masterAlpha);
+
+        // 5. Foreground sunbeams & rising bubbles passing IN FRONT OF the title for underwater depth
+        renderFrontCurrentAndBubbles(graphics, width, height, elapsed, masterAlpha);
         renderHeading(graphics, font, width, height, elapsed, masterAlpha, headingText);
         renderAwakened(graphics, font, width, height, elapsed, masterAlpha, awakenedText);
     }
 
-    private void renderOceanBackdrop(
-            GuiGraphicsExtractor graphics, int width, int height, float elapsed, float masterAlpha, float px, float py
-    ) {
-        graphics.pose().pushMatrix();
-        graphics.pose().translate(-9.0f + px, -6.0f + py);
-        graphics.pose().scale((width + 18.0f) / ENV_W, (height + 12.0f) / ENV_H);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, SKY_OCEAN, 0, 0, 0, 0, ENV_W, ENV_H, ENV_W, ENV_H, withAlpha(0xFFFFFF, masterAlpha));
-        graphics.pose().popMatrix();
-
-        float tideGlow = 0.08f + 0.04f * Mth.sin(elapsed * 1.7f);
-        graphics.fillGradient(0, 0, width, height / 2, withAlpha(0x22D3EE, masterAlpha * tideGlow), withAlpha(0x22D3EE, 0.0f));
+    private void renderOverheadSurfaceWaves(GuiGraphicsExtractor graphics, int width, int height, float elapsed, float masterAlpha) {
+        int surfH = Math.max(12, (int) (height * 0.14f));
+        float scrollU = (elapsed * 18.0f) % 48.0f;
+        for (int x = -48; x < width + 48; x += 48) {
+            int waveY = (int) (Mth.sin(elapsed * 2.0f + x * 0.04f) * 3.0f);
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(x + scrollU, waveY - 2);
+            graphics.pose().scale(3.0f, surfH / 16.0f);
+            graphics.blit(RenderPipelines.GUI_TEXTURED, WATER_FLOW, 0, 0, 0, 0, 16, 16, 16, 64, withAlpha(0xBAE6FD, masterAlpha * 0.42f));
+            graphics.pose().popMatrix();
+        }
     }
 
-    private void renderCausticRays(GuiGraphicsExtractor graphics, int width, int height, float elapsed, float masterAlpha) {
+    private void renderBackCaustics(GuiGraphicsExtractor graphics, int width, int height, float elapsed, float masterAlpha) {
         for (int i = 0; i < 4; i++) {
-            int baseX = (int) (width * (0.16f + i * 0.22f) + Mth.sin(elapsed * 0.8f + i * 1.3f) * 14.0f);
-            int col = withAlpha(0x67E8F9, masterAlpha * (0.04f + 0.02f * Mth.sin(elapsed * 1.5f + i)));
+            int bx = (int) (width * (0.28f + i * 0.19f) + Mth.sin(elapsed * 0.7f + i * 1.4f) * 16.0f);
+            int col = withAlpha(0x67E8F9, masterAlpha * (0.06f + 0.03f * Mth.sin(elapsed * 1.5f + i)));
             for (int step = 0; step < 10; step++) {
                 int y0 = step * (height / 10);
                 int y1 = (step + 1) * (height / 10);
-                graphics.fill(baseX + step * 5, y0, baseX + step * 5 + 26, y1, col);
+                graphics.fill(bx + step * 7, y0, bx + step * 7 + 22, y1, col);
             }
         }
     }
 
-    private void renderCentralTempleSpire(
+    private void renderConduitCrest(
             GuiGraphicsExtractor graphics, int width, int height, float elapsed, float masterAlpha, float px
     ) {
-        int blockPx = Math.max(14, (Math.min(width, height) / 17) & ~1);
-        int centerColX = (int) (width * 0.5f + px);
-        int altarTopY = (int) (height * 0.31f);
-        int basinY = (int) (height * 0.84f);
+        if (elapsed < CREST_START) return;
+        float p = easeOutCubic(Mth.clamp((elapsed - CREST_START) / CREST_DURATION, 0.0f, 1.0f));
+        int scale = Math.max(1, Math.min(2, Math.min(width, height) / 210));
+        int size = 80 * scale;
+        int cx = (int) (width * 0.18f + px);
+        int cy = (int) (height * 0.40f) + (int) (Mth.sin(elapsed * 1.6f) * 4.0f);
 
-        int rows = (basinY - altarTopY) / blockPx + 1;
-        for (int row = 0; row < rows; row++) {
-            int y = altarTopY + row * blockPx;
-            int halfCols = row == 0 ? 2 : 1;
-            int tint = withAlpha(row == 0 ? 0xC8F0F4 : 0x4E727A, masterAlpha * 0.85f);
-            for (int dx = -halfCols; dx < halfCols; dx++) {
-                drawPillarBlock(graphics, centerColX + dx * blockPx, y, blockPx, tint);
-            }
-        }
-
-        if (elapsed < SHRINE_START) return;
-        float p = easeOutCubic(Mth.clamp((elapsed - SHRINE_START) / SHRINE_DURATION, 0.0f, 1.0f));
-        int scale = Math.max(1, Math.min(2, Math.min(width, height) / 200));
-        int shrineSize = 64 * scale;
-        int sx = centerColX - shrineSize / 2;
-        int sy = altarTopY - shrineSize + 4 * scale;
-
-        int shrineTint = withAlpha(0xFFFFFF, masterAlpha * p);
+        int tint = withAlpha(0xFFFFFF, masterAlpha * p);
         graphics.pose().pushMatrix();
-        graphics.pose().translate(sx, sy);
+        graphics.pose().translate(cx - size / 2.0f, cy - size / 2.0f);
         graphics.pose().scale(scale, scale);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, CREST_SHRINE, 0, 0, 0, 0, 64, 64, 64, 64, shrineTint);
+        graphics.blit(RenderPipelines.GUI_TEXTURED, CREST_CONDUIT, 0, 0, 0, 0, 80, 80, 80, 80, tint);
         int heartFrame = ((int) (elapsed * 4.5f)) & 3;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, CREST_HEARTS[heartFrame], 16, 14, 0, 0, 32, 32, 32, 32, shrineTint);
+        graphics.blit(RenderPipelines.GUI_TEXTURED, CREST_HEARTS[heartFrame], 24, 24, 0, 0, 32, 32, 32, 32, tint);
         graphics.pose().popMatrix();
     }
 
-    private void renderFlowingCurrents(
-            GuiGraphicsExtractor graphics, int width, int height, float elapsed, float masterAlpha, float px
-    ) {
-        int waterTint = withAlpha(0xFFFFFF, masterAlpha * 0.90f);
-        float scrollV = -(elapsed * 18.0f) % 64.0f;
-        if (scrollV < 0) scrollV += 64.0f;
-
-        int fallW = Math.max(12, width / 28);
-        int leftFallX = (int) (width * 0.085f + px);
-        int rightFallX = (int) (width * 0.915f - fallW + px);
-        int fallTop = (int) (height * 0.44f);
-        int fallBottom = (int) (height * 0.86f);
-
-        drawVerticalFlow(graphics, leftFallX, fallTop, fallW, fallBottom - fallTop, scrollV, waterTint);
-        drawVerticalFlow(graphics, rightFallX, fallTop - 8, fallW, fallBottom - fallTop + 8, scrollV + 16.0f, waterTint);
-
-        int spoutSize = Math.max(14, fallW + 4);
-        int stoneTint = withAlpha(0xFFFFFF, masterAlpha);
-        drawPillarBlock(graphics, leftFallX - 2, fallTop - spoutSize / 2, spoutSize, stoneTint);
-        drawPillarBlock(graphics, rightFallX - 2, fallTop - 8 - spoutSize / 2, spoutSize, stoneTint);
-
-        int basinY = (int) (height * 0.77f);
-        int basinH = (int) (height * 0.16f);
-        float horizScroll = (elapsed * 16.0f) % 48.0f;
-        for (int x = -48; x < width + 48; x += 48) {
-            graphics.pose().pushMatrix();
-            graphics.pose().translate(x + horizScroll, basinY);
-            graphics.pose().scale(3.0f, Math.max(1.0f, basinH / 16.0f));
-            graphics.blit(RenderPipelines.GUI_TEXTURED, WATER_FLOW, 0, 0, 0.0f, scrollV, 16, 16, 16, 64, waterTint);
-            graphics.pose().popMatrix();
-        }
-    }
-
-    private void drawVerticalFlow(GuiGraphicsExtractor graphics, int x, int y, int w, int h, float vOffset, int color) {
-        graphics.enableScissor(x, y, x + w, y + h);
-        int step = Math.max(16, w * 2);
-        for (int yy = y; yy < y + h; yy += step) {
-            graphics.pose().pushMatrix();
-            graphics.pose().translate(x, yy);
-            graphics.pose().scale(w / 16.0f, step / 32.0f);
-            graphics.blit(RenderPipelines.GUI_TEXTURED, WATER_FLOW, 0, 0, 0.0f, vOffset % 64.0f, 16, 32, 16, 64, color);
-            graphics.pose().popMatrix();
-        }
-        graphics.disableScissor();
-    }
-
-    private void renderMidgroundRuins(
-            GuiGraphicsExtractor graphics, int width, int height, float masterAlpha, float px, float py
-    ) {
-        graphics.pose().pushMatrix();
-        graphics.pose().translate(-12.0f + px, -6.0f + py);
-        graphics.pose().scale((width + 24.0f) / ENV_W, (height + 16.0f) / ENV_H);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, RUINS_MID, 0, 0, 0, 0, ENV_W, ENV_H, ENV_W, ENV_H, withAlpha(0xFFFFFF, masterAlpha));
-        graphics.pose().popMatrix();
-    }
-
-    private void renderLiquidVoxelTitle(
+    private void renderFluidTitle(
             GuiGraphicsExtractor graphics, int width, int height, float elapsed, float masterAlpha
     ) {
         if (elapsed < TITLE_START) return;
         float assemble = Mth.clamp((elapsed - TITLE_START) / TITLE_ASSEMBLE_DURATION, 0.0f, 1.0f);
 
-        int voxelStep = Mth.clamp((int) (width * 0.68f) / layout.gridWidth(), 5, 13);
-        int cubeDrawSize = Math.round(voxelStep * 20.0f / 16.0f);
-        int originX = (width - layout.gridWidth() * voxelStep) / 2;
-        int originY = (int) (height * 0.56f) - (layout.gridHeight() * voxelStep) / 2;
+        // Tall, fluid ocean-pillar proportions placed right-of-center over the deep trench
+        int stepX = Mth.clamp((int) (width * 0.56f) / layout.gridWidth(), 5, 11);
+        int stepY = Math.round(stepX * 1.18f);
+        int originX = (int) (width * 0.61f) - (layout.gridWidth() * stepX) / 2;
+        int originY = (int) (height * 0.50f) - (layout.gridHeight() * stepY) / 2;
 
         for (VoxelBlock cell : layout.blocks()) {
             float normX = cell.gridX() / (float) Math.max(1, layout.gridWidth());
             float delay = normX * 0.42f;
-            float localT = Mth.clamp((assemble - delay) / 0.48f, 0.0f, 1.0f);
+            float localT = Mth.clamp((assemble - delay) / 0.46f, 0.0f, 1.0f);
             if (localT <= 0.0f) continue;
 
             float e = easeInOutSine(localT);
-            float wave = Mth.sin(elapsed * 3.8f - cell.gridX() * 0.55f);
-            float drawX = originX + cell.gridX() * voxelStep;
-            float drawY = originY + cell.gridY() * voxelStep + wave * (1.0f - e) * 26.0f + (localT >= 1.0f ? wave * 1.4f : 0.0f);
+            float currentPushX = -(1.0f - e) * 42.0f;
+            float waveY = Mth.sin(elapsed * 3.4f - cell.gridX() * 0.45f);
+            float drawX = originX + cell.gridX() * stepX + currentPushX;
+            float drawY = originY + cell.gridY() * stepY + waveY * (1.0f - e) * 18.0f + (localT >= 1.0f ? waveY * 1.8f : 0.0f);
 
-            int frame = ((int) (elapsed * 3.2f + cell.gridX() * 0.4f - cell.gridY() * 0.3f)) & 3;
-            int tint = localT < 0.95f ? blendColors(0xFF99F6E4, 0xFFFFFFFF, e) : 0xFFFFFF;
+            int frame = ((int) (elapsed * 3.5f + cell.gridX() * 0.3f - cell.gridY() * 0.25f)) & 3;
+            int tint = localT < 0.9f ? blendColors(0xFF99F6E4, 0xFFFFFFFF, e) : 0xFFFFFF;
 
             graphics.pose().pushMatrix();
             graphics.pose().translate(Math.round(drawX), Math.round(drawY));
-            graphics.pose().scale(cubeDrawSize / 20.0f, cubeDrawSize / 20.0f);
-            graphics.blit(RenderPipelines.GUI_TEXTURED, VOXEL_CUBES[cell.variant()][frame], 0, 0, 0, 0, 20, 20, 20, 20,
+            graphics.pose().scale((stepX * 20.0f / 16.0f) / 20.0f, (stepY * 20.0f / 16.0f) / 20.0f);
+            graphics.blit(RenderPipelines.GUI_TEXTURED, WATER_VOXELS[frame], 0, 0, 0, 0, 20, 20, 20, 20,
                     withAlpha(tint, masterAlpha * e));
             graphics.pose().popMatrix();
         }
     }
 
-    private void renderForegroundLedge(
-            GuiGraphicsExtractor graphics, int width, int height, float masterAlpha, float px, float py
-    ) {
-        graphics.pose().pushMatrix();
-        graphics.pose().translate(-16.0f + px, -6.0f + py);
-        graphics.pose().scale((width + 32.0f) / ENV_W, (height + 18.0f) / ENV_H);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, LEDGE_FORE, 0, 0, 0, 0, ENV_W, ENV_H, ENV_W, ENV_H, withAlpha(0xFFFFFF, masterAlpha));
-        graphics.pose().popMatrix();
-    }
-
-    private void renderBubbles(GuiGraphicsExtractor graphics, int width, int height, float elapsed, float masterAlpha) {
+    private void renderFrontCurrentAndBubbles(GuiGraphicsExtractor graphics, int width, int height, float elapsed, float masterAlpha) {
+        // Subtle foreground caustic shimmer ribbons sweeping across the title
+        for (int i = 0; i < 3; i++) {
+            int rx = (int) (((i * 0.34f + elapsed * 0.09f) % 1.2f - 0.1f) * width);
+            int ry = (int) (height * (0.42f + i * 0.11f));
+            graphics.fill(rx, ry, rx + 46, ry + 2, withAlpha(0xA5F3FC, masterAlpha * 0.22f));
+        }
         for (Bubble b : bubbles) {
-            float x = positiveMod(b.x() + Mth.sin(elapsed * 2.2f + b.phase()) * 0.012f) * width;
+            float x = positiveMod(b.x() + Mth.sin(elapsed * 2.2f + b.phase()) * 0.015f) * width;
             float y = positiveMod(b.y() - b.speedY() * elapsed) * height;
             int ix = ((int) x) & ~1;
             int iy = ((int) y) & ~1;
-            graphics.fill(ix, iy, ix + b.size(), iy + b.size(), withAlpha(0xA5F3FC, masterAlpha * 0.55f));
-            if (b.size() >= 4) {
-                graphics.fill(ix, iy, ix + 2, iy + 2, withAlpha(0xECFEFF, masterAlpha * 0.75f));
-            }
+            graphics.fill(ix, iy, ix + b.size(), iy + b.size(), withAlpha(0xBAE6FD, masterAlpha * 0.58f));
         }
     }
 
@@ -269,7 +201,7 @@ final class WaterNatureRevealRenderer implements NatureSceneRenderer {
     ) {
         if (elapsed < HEADING_START) return;
         float p = easeOutCubic(Mth.clamp((elapsed - HEADING_START) / HEADING_DURATION, 0.0f, 1.0f));
-        graphics.centeredText(font, text, width / 2, Math.max(10, (int) (height * 0.045f)), withAlpha(0xBAE6FD, masterAlpha * p));
+        graphics.centeredText(font, text, (int) (width * 0.61f), Math.max(12, (int) (height * 0.16f)), withAlpha(0xE0F2FE, masterAlpha * p));
     }
 
     private void renderAwakened(
@@ -277,15 +209,7 @@ final class WaterNatureRevealRenderer implements NatureSceneRenderer {
     ) {
         if (elapsed < AWAKEN_START) return;
         float p = easeOutCubic(Mth.clamp((elapsed - AWAKEN_START) / AWAKEN_DURATION, 0.0f, 1.0f));
-        graphics.centeredText(font, text, width / 2, (int) (height * 0.93f), withAlpha(0xECFEFF, masterAlpha * p));
-    }
-
-    private void drawPillarBlock(GuiGraphicsExtractor graphics, int x, int y, int size, int color) {
-        graphics.pose().pushMatrix();
-        graphics.pose().translate(x, y);
-        graphics.pose().scale(size / 16.0f, size / 16.0f);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, PRISMARINE_PILLAR, 0, 0, 0, 0, 16, 16, 16, 16, color);
-        graphics.pose().popMatrix();
+        graphics.centeredText(font, text, (int) (width * 0.61f), (int) (height * 0.80f), withAlpha(0xECFEFF, masterAlpha * p));
     }
 
     private static float positiveMod(float v) {
