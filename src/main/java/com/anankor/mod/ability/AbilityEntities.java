@@ -72,6 +72,30 @@ public final class AbilityEntities {
                     .updateInterval(1)
     );
 
+    public static final DeferredHolder<EntityType<?>, EntityType<RadiantLanceChargeEffectEntity>> RADIANT_LANCE_CHARGE_EFFECT = ENTITY_TYPES.registerEntityType(
+            "radiant_lance_charge_effect",
+            RadiantLanceChargeEffectEntity::new,
+            MobCategory.MISC,
+            builder -> builder
+                    .noLootTable()
+                    .noSave()
+                    .sized(0.25F, 0.25F)
+                    .clientTrackingRange(6)
+                    .updateInterval(1)
+    );
+
+    public static final DeferredHolder<EntityType<?>, EntityType<RadiantLanceBeamEffectEntity>> RADIANT_LANCE_BEAM_EFFECT = ENTITY_TYPES.registerEntityType(
+            "radiant_lance_beam_effect",
+            RadiantLanceBeamEffectEntity::new,
+            MobCategory.MISC,
+            builder -> builder
+                    .noLootTable()
+                    .noSave()
+                    .sized(0.25F, 0.25F)
+                    .clientTrackingRange(8)
+                    .updateInterval(1)
+    );
+
     private AbilityEntities() {
     }
 }

@@ -3,6 +3,7 @@ package com.anankor.mod.debug;
 import com.anankor.mod.anankor;
 import com.anankor.mod.ability.ChainLightningAbility;
 import com.anankor.mod.ability.FireballAbility;
+import com.anankor.mod.ability.RadiantLanceAbility;
 import com.anankor.mod.ability.RiftStepAbility;
 import com.anankor.mod.ability.StoneGuardAbility;
 import com.anankor.mod.ability.WaterWhipAbility;
@@ -175,6 +176,7 @@ public final class AnankorDebugCommands {
         StoneGuardAbility.clearCooldown(player);
         RiftStepAbility.clearCooldown(player);
         ChainLightningAbility.clearCooldown(player);
+        RadiantLanceAbility.clearCooldown(player);
         source.sendSuccess(() -> Component.literal("Cleared all ability cooldowns."), false);
         return Command.SINGLE_SUCCESS;
     }
@@ -189,6 +191,9 @@ public final class AnankorDebugCommands {
         int stoneGuardActive = StoneGuardAbility.getRemainingActiveTicks(player);
         int riftStepCd = RiftStepAbility.getRemainingCooldownTicks(player);
         int chainLightningCd = ChainLightningAbility.getRemainingCooldownTicks(player);
+        int radiantLanceCd = RadiantLanceAbility.getRemainingCooldownTicks(player);
+        boolean radiantCharging = RadiantLanceAbility.isCharging(player);
+        int radiantChargeTicks = RadiantLanceAbility.getCurrentChargeTicks(player);
 
         Component natureComponent = natureData.primaryNature()
                 .<Component>map(n -> Component.translatable(n.getTranslationKey()))
@@ -198,12 +203,21 @@ public final class AnankorDebugCommands {
                 ? String.format(Locale.ROOT, "%dt (%.1fs)", stoneGuardActive, stoneGuardActive / 20.0F)
                 : "Inactive";
 
+        String radiantChargeState;
+        if (!radiantCharging) {
+            radiantChargeState = "Idle";
+        } else if (radiantChargeTicks >= RadiantLanceAbility.MAX_CHARGE_TICKS) {
+            radiantChargeState = String.format(Locale.ROOT, "Max (%d/%dt)", radiantChargeTicks, RadiantLanceAbility.MAX_CHARGE_TICKS);
+        } else {
+            radiantChargeState = String.format(Locale.ROOT, "Charging (%d/%dt)", radiantChargeTicks, RadiantLanceAbility.MAX_CHARGE_TICKS);
+        }
+
         source.sendSuccess(
                 () -> Component.literal("Anankor Status | Nature: ")
                         .append(natureComponent)
                         .append(String.format(
                                 Locale.ROOT,
-                                " | Flux: %.1f / %.1f | Fireball: %s | Water Whip: %s | Stone Guard: %s (Active: %s) | Rift Step: %s | Chain Lightning: %s",
+                                " | Flux: %.1f / %.1f | Fireball: %s | Water Whip: %s | Stone Guard: %s (Active: %s) | Rift Step: %s | Chain Lightning: %s | Radiant Lance: %s (%s)",
                                 fluxData.currentFlux(),
                                 fluxData.maxFlux(),
                                 formatCooldown(fireballCd),
@@ -211,7 +225,9 @@ public final class AnankorDebugCommands {
                                 formatCooldown(stoneGuardCd),
                                 stoneGuardDuration,
                                 formatCooldown(riftStepCd),
-                                formatCooldown(chainLightningCd)
+                                formatCooldown(chainLightningCd),
+                                formatCooldown(radiantLanceCd),
+                                radiantChargeState
                         )),
                 false
         );
