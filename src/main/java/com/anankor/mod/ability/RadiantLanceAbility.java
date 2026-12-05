@@ -285,7 +285,11 @@ public final class RadiantLanceAbility {
     }
 
     public static boolean isCharging(ServerPlayer player) {
-        return ACTIVE_CHARGES.containsKey(player.getUUID());
+        return isCharging(player.getUUID());
+    }
+
+    public static boolean isCharging(UUID playerUuid) {
+        return ACTIVE_CHARGES.containsKey(playerUuid);
     }
 
     public static int getCurrentChargeTicks(ServerPlayer player) {
@@ -334,6 +338,9 @@ public final class RadiantLanceAbility {
         ServerLevel fromLevel = currentLevel.getServer().getLevel(event.getFrom());
         if (fromLevel != null) {
             discardChargeEntity(fromLevel, session.effectEntityId);
+        }
+        if (session.fluxConsumed > 0.0F) {
+            refundFlux(player, session.fluxConsumed);
         }
     }
 

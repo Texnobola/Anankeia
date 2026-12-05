@@ -26,8 +26,6 @@ import java.util.function.DoubleSupplier;
  * golden, ivory, and crystalline-blue particles and audio cues without any gameplay authority.
  */
 public class RadiantLanceChargeEffectEntity extends Entity {
-    private static final int MAX_SAFETY_TICKS = RadiantLanceAbility.MAX_CHARGE_TICKS + 400;
-
     private static final EntityDataAccessor<Integer> DATA_OWNER_ID =
             SynchedEntityData.defineId(RadiantLanceChargeEffectEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_CHARGE_TICKS =
@@ -42,7 +40,6 @@ public class RadiantLanceChargeEffectEntity extends Entity {
 
     private static DoubleSupplier particleScaleSupplier = () -> 1.0;
 
-    private int age;
     private int clientMaxFlashAge = -1;
     private boolean clientMaxNotified;
 
@@ -91,12 +88,10 @@ public class RadiantLanceChargeEffectEntity extends Entity {
 
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
-        this.age = input.getIntOr("Age", MAX_SAFETY_TICKS);
     }
 
     @Override
     protected void addAdditionalSaveData(ValueOutput output) {
-        output.putInt("Age", this.age);
     }
 
     @Override
@@ -105,9 +100,11 @@ public class RadiantLanceChargeEffectEntity extends Entity {
 
         Entity owner = this.getOwnerEntity();
         if (!this.level().isClientSide()) {
-            this.age++;
-            if (owner == null || !owner.isAlive() || owner.isRemoved() || owner.level() != this.level()
-                    || this.age >= MAX_SAFETY_TICKS) {
+            if (!(owner instanceof ServerPlayer serverPlayer)
+                    || !serverPlayer.isAlive()
+                    || serverPlayer.isRemoved()
+                    || serverPlayer.level() != this.level()
+                    || !RadiantLanceAbility.isCharging(serverPlayer.getUUID())) {
                 this.discard();
                 return;
             }
