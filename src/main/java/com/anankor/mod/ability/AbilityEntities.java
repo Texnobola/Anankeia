@@ -96,6 +96,18 @@ public final class AbilityEntities {
                     .updateInterval(1)
     );
 
+    public static final DeferredHolder<EntityType<?>, EntityType<CursebrandEffectEntity>> CURSEBRAND_EFFECT = ENTITY_TYPES.registerEntityType(
+            "cursebrand_effect",
+            CursebrandEffectEntity::new,
+            MobCategory.MISC,
+            builder -> builder
+                    .noLootTable()
+                    .noSave()
+                    .sized(0.25F, 0.25F)
+                    .clientTrackingRange(6)
+                    .updateInterval(1)
+    );
+
     private AbilityEntities() {
     }
 }

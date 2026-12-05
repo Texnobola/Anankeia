@@ -2,6 +2,7 @@ package com.anankor.mod.debug;
 
 import com.anankor.mod.anankor;
 import com.anankor.mod.ability.ChainLightningAbility;
+import com.anankor.mod.ability.CursebrandAbility;
 import com.anankor.mod.ability.FireballAbility;
 import com.anankor.mod.ability.RadiantLanceAbility;
 import com.anankor.mod.ability.RiftStepAbility;
@@ -177,6 +178,7 @@ public final class AnankorDebugCommands {
         RiftStepAbility.clearCooldown(player);
         ChainLightningAbility.clearCooldown(player);
         RadiantLanceAbility.clearCooldown(player);
+        CursebrandAbility.clearCooldown(player);
         source.sendSuccess(() -> Component.literal("Cleared all ability cooldowns."), false);
         return Command.SINGLE_SUCCESS;
     }
@@ -194,6 +196,9 @@ public final class AnankorDebugCommands {
         int radiantLanceCd = RadiantLanceAbility.getRemainingCooldownTicks(player);
         boolean radiantCharging = RadiantLanceAbility.isCharging(player);
         int radiantChargeTicks = RadiantLanceAbility.getCurrentChargeTicks(player);
+        int cursebrandCd = CursebrandAbility.getRemainingCooldownTicks(player);
+        boolean cursebrandActive = CursebrandAbility.isActive(player);
+        int cursebrandRemaining = CursebrandAbility.getRemainingActiveTicks(player);
 
         Component natureComponent = natureData.primaryNature()
                 .<Component>map(n -> Component.translatable(n.getTranslationKey()))
@@ -212,12 +217,16 @@ public final class AnankorDebugCommands {
             radiantChargeState = String.format(Locale.ROOT, "Charging (%d/%dt)", radiantChargeTicks, RadiantLanceAbility.MAX_CHARGE_TICKS);
         }
 
+        String cursebrandDuration = cursebrandActive
+                ? String.format(Locale.ROOT, "%dt (%.1fs)", cursebrandRemaining, cursebrandRemaining / 20.0F)
+                : "Inactive";
+
         source.sendSuccess(
                 () -> Component.literal("Anankor Status | Nature: ")
                         .append(natureComponent)
                         .append(String.format(
                                 Locale.ROOT,
-                                " | Flux: %.1f / %.1f | Fireball: %s | Water Whip: %s | Stone Guard: %s (Active: %s) | Rift Step: %s | Chain Lightning: %s | Radiant Lance: %s (%s)",
+                                " | Flux: %.1f / %.1f | Fireball: %s | Water Whip: %s | Stone Guard: %s (Active: %s) | Rift Step: %s | Chain Lightning: %s | Radiant Lance: %s (%s) | Cursebrand: %s (Active: %s)",
                                 fluxData.currentFlux(),
                                 fluxData.maxFlux(),
                                 formatCooldown(fireballCd),
@@ -227,7 +236,9 @@ public final class AnankorDebugCommands {
                                 formatCooldown(riftStepCd),
                                 formatCooldown(chainLightningCd),
                                 formatCooldown(radiantLanceCd),
-                                radiantChargeState
+                                radiantChargeState,
+                                formatCooldown(cursebrandCd),
+                                cursebrandDuration
                         )),
                 false
         );

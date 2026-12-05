@@ -30,6 +30,7 @@
   "key.anankor.rift_step": "Cast Rift Step",
   "key.anankor.chain_lightning": "Cast Chain Lightning",
   "key.anankor.radiant_lance": "Charge / Cast Radiant Lance",
+  "key.anankor.cursebrand": "Cast Cursebrand",
   "entity.anankor.fireball": "Fireball",
   "entity.anankor.water_whip_effect": "Water Whip",
   "entity.anankor.stone_guard_effect": "Stone Guard",
@@ -37,6 +38,7 @@
   "entity.anankor.chain_lightning_effect": "Chain Lightning",
   "entity.anankor.radiant_lance_charge_effect": "Radiant Lance Charge",
   "entity.anankor.radiant_lance_beam_effect": "Radiant Lance",
+  "entity.anankor.cursebrand_effect": "Cursebrand",
 
   "screen.anankor.nature_profile.title": "NATURE PROFILE",
   "screen.anankor.nature_profile.assigned_label": "ASSIGNED NATURE",
