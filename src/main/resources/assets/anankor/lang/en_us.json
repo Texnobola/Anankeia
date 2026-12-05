@@ -40,7 +40,12 @@
   "entity.anankor.radiant_lance_beam_effect": "Radiant Lance",
   "entity.anankor.cursebrand_effect": "Cursebrand",
 
-  "screen.anankor.nature_profile.title": "NATURE PROFILE",
+  "screen.anankor.nature_profile.title": "NATURE ARCHIVE",
   "screen.anankor.nature_profile.assigned_label": "ASSIGNED NATURE",
-  "screen.anankor.nature_profile.unassigned": "No Nature Assigned"
+  "screen.anankor.nature_profile.unassigned": "No Nature Assigned",
+  "screen.anankor.archive.subtitle": "Compendium of Natures & Abilities",
+  "screen.anankor.archive.attuned_badge": "Attuned Resonance",
+  "screen.anankor.archive.tab.overview": "Overview",
+  "screen.anankor.archive.tab.natures": "Natures",
+  "screen.anankor.archive.tab.abilities": "Abilities"
 }
