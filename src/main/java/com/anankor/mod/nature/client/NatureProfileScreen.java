@@ -438,7 +438,7 @@ public class NatureProfileScreen extends Screen {
 
         if (this.primaryNature.isPresent()) {
             Nature attuned = this.primaryNature.get();
-            renderNatureShowcase(graphics, attuned, showcaseCx, 134, 64, 66, true, elapsed, contentAlpha, 0.0F);
+            renderNatureShowcase(graphics, attuned, showcaseCx, 137, 48, 50, true, elapsed, contentAlpha, 0.0F);
             ArchiveTextures.blit(graphics, ArchiveTextures.DIVIDER_GEM, showcaseCx - 58, 173, 116, 23);
 
             String natureUpper = Component.translatable(attuned.getTranslationKey()).getString().toUpperCase(Locale.ROOT);
@@ -530,7 +530,7 @@ public class NatureProfileScreen extends Screen {
         float slideOffset = this.selectSlideDirection * 4.5F * (1.0F - selectProgress);
 
         int showcaseCx = 89;
-        renderNatureShowcase(graphics, selected, showcaseCx, 134, 64, 66, isAttuned, elapsed, contentAlpha, slideOffset);
+        renderNatureShowcase(graphics, selected, showcaseCx, 137, 48, 50, isAttuned, elapsed, contentAlpha, slideOffset);
         ArchiveTextures.blit(graphics, ArchiveTextures.DIVIDER_GEM, showcaseCx - 58, 171, 116, 23);
 
         renderCycleControls(graphics, vx, vy);
@@ -582,7 +582,7 @@ public class NatureProfileScreen extends Screen {
         float slideOffset = this.selectSlideDirection * 4.5F * (1.0F - selectProgress);
 
         int showcaseCx = 89;
-        renderNatureShowcase(graphics, reqNature, showcaseCx, 134, 56, 58, usable, elapsed, contentAlpha, slideOffset);
+        renderNatureShowcase(graphics, reqNature, showcaseCx, 137, 44, 46, usable, elapsed, contentAlpha, slideOffset);
         ArchiveTextures.blit(graphics, ArchiveTextures.DIVIDER_GEM, showcaseCx - 58, 171, 116, 23);
 
         renderCycleControls(graphics, vx, vy);
@@ -632,8 +632,9 @@ public class NatureProfileScreen extends Screen {
     }
 
     /**
-     * Renders the untinted Nature emblem inside the clipped archive showcase well,
-     * paired with a Nature-specific environmental micro-animation.
+     * Renders the 4-layer showcase inside the clipped archive frame:
+     * 1) existing Nature environmental artwork, 2) subtle Nature-specific animated elements,
+     * 3) untinted Nature crest tile in foreground, and 4) attuned badge when applicable.
      */
     private void renderNatureShowcase(
             GuiGraphicsExtractor graphics,
@@ -647,119 +648,195 @@ public class NatureProfileScreen extends Screen {
             float contentAlpha,
             float slideOffset
     ) {
-        graphics.enableScissor(24, 96, 154, 172);
+        final int envX = 27;
+        final int envY = 102;
+        final int envW = 126;
+        final int envH = 71;
 
+        graphics.enableScissor(envX, envY, envX + envW, envY + envH);
+
+        int bgTint = withAlpha(0xFFFFFFFF, contentAlpha);
         float offsetX = slideOffset;
         float offsetY = 0.0F;
 
+        // 1. Environmental background + 2. Subtle Nature-specific environmental motion
         switch (nature) {
             case FIRE -> {
-                float glowPulse = 0.72F + 0.28F * Mth.sin(elapsed * 4.2F);
-                graphics.fill(cx - 34, cy - 30, cx + 34, cy + 32, withAlpha(0x1DFF7A18, glowPulse * contentAlpha));
-                for (int i = 0; i < 7; i++) {
-                    float cycle = ((elapsed * (0.42F + (i % 3) * 0.14F)) + i * 0.19F) % 1.0F;
-                    float ex = cx - 42 + ((i * 23) % 85) + Mth.sin(elapsed * 3.1F + i) * 3.0F;
-                    float ey = 169.0F - cycle * 70.0F;
-                    float fade = Mth.sin(cycle * (float) Math.PI) * contentAlpha;
-                    int color = (i % 3 == 0) ? 0xFFFFD166 : (i % 3 == 1 ? 0xFFFF8811 : 0xFFE85D04);
+                ArchiveTextures.blit(graphics, ArchiveTextures.ENV_FIRE_SKY, envX, envY, envW, envH, bgTint);
+                ArchiveTextures.blit(graphics, ArchiveTextures.ENV_FIRE_CLIFFS, envX, envY, envW, envH, bgTint);
+
+                float lavaV = (elapsed * 14.0F) % 64.0F;
+                int lavaColor = withAlpha(0xB8FFFFFF, contentAlpha);
+                ArchiveTextures.blitRegion(graphics, ArchiveTextures.ENV_FIRE_LAVA, envX + 18, envY + 21, 0.0F, lavaV, 4, 24, 16, 32, lavaColor);
+                ArchiveTextures.blitRegion(graphics, ArchiveTextures.ENV_FIRE_LAVA, envX + 104, envY + 19, 0.0F, lavaV, 4, 25, 16, 32, lavaColor);
+
+                float heatPulse = 0.65F + 0.35F * Mth.sin(elapsed * 3.4F);
+                graphics.fill(envX, envY + 26, envX + envW, envY + envH, withAlpha(0x18FF6E12, heatPulse * contentAlpha));
+                for (int i = 0; i < 6; i++) {
+                    float cycle = ((elapsed * (0.28F + (i % 3) * 0.08F)) + i * 0.17F) % 1.0F;
+                    float ex = envX + 12.0F + ((i * 21) % 102) + Mth.sin(elapsed * 2.4F + i) * 2.5F;
+                    float ey = (envY + envH - 3.0F) - cycle * (envH - 8.0F);
+                    float fade = Mth.sin(cycle * (float) Math.PI) * 0.85F * contentAlpha;
+                    int emberColor = (i % 3 == 0) ? 0xFFFFD166 : (i % 3 == 1 ? 0xFFFF8811 : 0xFFE85D04);
                     int size = (i % 2 == 0) ? 2 : 1;
-                    graphics.fill(Math.round(ex), Math.round(ey), Math.round(ex) + size, Math.round(ey) + size, withAlpha(color, fade));
+                    graphics.fill(Math.round(ex), Math.round(ey), Math.round(ex) + size, Math.round(ey) + size, withAlpha(emberColor, fade));
                 }
             }
             case WATER -> {
-                offsetX += Mth.sin(elapsed * 1.4F) * 1.1F;
-                offsetY += Mth.cos(elapsed * 0.9F) * 0.6F;
+                ArchiveTextures.blit(graphics, ArchiveTextures.ENV_WATER_TRENCH, envX, envY, envW, envH, bgTint);
+                ArchiveTextures.blit(graphics, ArchiveTextures.ENV_WATER_MONUMENT, envX, envY, envW, envH, bgTint);
+
+                float flowV = (elapsed * 10.0F) % 64.0F;
+                int flowColor = withAlpha(0x40FFFFFF, contentAlpha);
+                ArchiveTextures.blitRegion(graphics, ArchiveTextures.ENV_WATER_FLOW, envX + 8, envY + 2, 0.0F, flowV, 8, 34, 16, 40, flowColor);
+                ArchiveTextures.blitRegion(graphics, ArchiveTextures.ENV_WATER_FLOW, envX + envW - 18, envY + 4, 0.0F, flowV, 8, 30, 16, 40, flowColor);
+
+                offsetX += Mth.sin(elapsed * 1.25F) * 0.9F;
+                offsetY += Mth.cos(elapsed * 0.85F) * 0.5F;
+
                 for (int i = 0; i < 3; i++) {
-                    float streamX = 24.0F + (((elapsed * (20.0F + i * 7.0F)) + i * 44.0F) % 134.0F) - 18.0F;
-                    int bandY = 108 + i * 21;
-                    int color = (i % 2 == 0) ? 0x2638BDF8 : 0x2067E8F9;
-                    graphics.fill(Math.round(streamX), bandY, Math.round(streamX) + 34, bandY + 2, withAlpha(color, contentAlpha));
+                    float streamX = envX + (((elapsed * (14.0F + i * 5.0F)) + i * 42.0F) % (envW + 24.0F)) - 24.0F;
+                    int bandY = envY + 10 + i * 19;
+                    graphics.fill(Math.round(streamX), bandY, Math.round(streamX) + 26, bandY + 1, withAlpha(0x2867E8F9, contentAlpha));
                 }
-                for (int i = 0; i < 4; i++) {
-                    float cycle = ((elapsed * 0.30F) + i * 0.27F) % 1.0F;
-                    float bx = cx - 36 + i * 24 + Mth.sin(elapsed * 2.0F + i) * 2.0F;
-                    float by = 168.0F - cycle * 64.0F;
-                    graphics.fill(Math.round(bx), Math.round(by), Math.round(bx) + 1, Math.round(by) + 1, withAlpha(0xFF9BE7FF, Mth.sin(cycle * (float) Math.PI) * 0.75F * contentAlpha));
+                for (int i = 0; i < 5; i++) {
+                    float cycle = ((elapsed * 0.24F) + i * 0.21F) % 1.0F;
+                    float bx = envX + 16.0F + i * 23.0F + Mth.sin(elapsed * 1.8F + i) * 1.8F;
+                    float by = (envY + envH - 4.0F) - cycle * (envH - 12.0F);
+                    graphics.fill(Math.round(bx), Math.round(by), Math.round(bx) + 1, Math.round(by) + 1, withAlpha(0xFF9BE7FF, Mth.sin(cycle * (float) Math.PI) * 0.72F * contentAlpha));
                 }
             }
             case EARTH -> {
-                graphics.fill(cx - 40, cy + 20, cx + 40, cy + 34, withAlpha(0x229C7A46, contentAlpha));
+                ArchiveTextures.blit(graphics, ArchiveTextures.ENV_EARTH_CAVERN, envX, envY, envW, envH, bgTint);
+                ArchiveTextures.blit(graphics, ArchiveTextures.ENV_EARTH_STRATA, envX, envY, envW, envH, bgTint);
+
                 for (int i = 0; i < 5; i++) {
-                    float bob = Mth.sin(elapsed * 1.1F + i * 1.4F) * 2.2F;
-                    int fx = cx - 44 + ((i * 22) % 88);
-                    int fy = 158 - (i % 2) * 10 + Math.round(bob);
-                    int color = (i % 2 == 0) ? 0xFFD9B779 : 0xFF8CA66B;
-                    graphics.fill(fx, fy, fx + 2, fy + 2, withAlpha(color, 0.72F * contentAlpha));
+                    float glint = 0.25F + 0.75F * Math.max(0.0F, Mth.sin(elapsed * 1.3F + i * 1.4F));
+                    int gx = envX + 14 + ((i * 25) % 98);
+                    int gy = envY + ((i % 2 == 0) ? 10 : envH - 14);
+                    int color = (i % 2 == 0) ? 0xFF86EFAC : 0xFFD9B779;
+                    graphics.fill(gx, gy, gx + 2, gy + 2, withAlpha(color, glint * 0.65F * contentAlpha));
+                }
+                for (int i = 0; i < 4; i++) {
+                    float dx = envX + 18.0F + ((i * 29) % 90) + Mth.sin(elapsed * 0.65F + i) * 3.0F;
+                    float dy = envY + 22.0F + ((elapsed * 5.0F + i * 11.0F) % 36.0F);
+                    graphics.fill(Math.round(dx), Math.round(dy), Math.round(dx) + 1, Math.round(dy) + 1, withAlpha(0xFFA8A59C, 0.50F * contentAlpha));
                 }
             }
             case SPACE -> {
-                offsetX += Mth.cos(elapsed * 0.85F) * 0.9F;
-                offsetY += Mth.sin(elapsed * 0.85F) * 0.9F;
-                for (int i = 0; i < 4; i++) {
-                    double angle = elapsed * (0.65 + (i % 2) * 0.25) + i * (Math.PI * 0.5);
-                    float ox = cx + (float) Math.cos(angle) * (42.0F + (i % 2) * 8.0F);
-                    float oy = cy + (float) Math.sin(angle) * (26.0F + (i % 2) * 5.0F);
-                    int color = switch (i) {
-                        case 0 -> 0xFFA9CDEB;
-                        case 1 -> 0xFF72D7EE;
-                        case 2 -> 0xFF7776C8;
-                        default -> 0xFFE8F2FA;
-                    };
-                    float orbitFade = (0.55F + 0.45F * (float) Math.sin(angle)) * contentAlpha;
-                    graphics.fill(Math.round(ox), Math.round(oy), Math.round(ox) + 2, Math.round(oy) + 2, withAlpha(color, orbitFade));
+                ArchiveTextures.blit(graphics, ArchiveTextures.ENV_SPACE_COSMOS, envX, envY, envW, envH, bgTint);
+                blitRotatedCentered(graphics, ArchiveTextures.ENV_SPACE_VORTEX, cx, cy, 74, 74, elapsed * 0.12F, withAlpha(0x3CFFFFFF, contentAlpha));
+
+                offsetX += Mth.cos(elapsed * 0.80F) * 0.8F;
+                offsetY += Mth.sin(elapsed * 0.80F) * 0.8F;
+
+                for (int i = 0; i < 6; i++) {
+                    float twinkle = 0.30F + 0.70F * Math.max(0.0F, Mth.sin(elapsed * (1.4F + (i % 3) * 0.4F) + i * 1.3F));
+                    int sx = envX + 10 + ((i * 23) % 106);
+                    int sy = envY + 8 + ((i * 17) % 52);
+                    graphics.fill(sx, sy, sx + 1, sy + 1, withAlpha(0xFFE8F2FA, twinkle * 0.75F * contentAlpha));
+                }
+                for (int i = 0; i < 3; i++) {
+                    double angle = elapsed * (0.55 + i * 0.15) + i * (Math.PI * 2.0 / 3.0);
+                    float ox = cx + (float) Math.cos(angle) * 44.0F;
+                    float oy = cy + (float) Math.sin(angle) * 24.0F;
+                    int orbitColor = (i == 0) ? 0xFFA9CDEB : (i == 1 ? 0xFF72D7EE : 0xFFE8F2FA);
+                    float orbitFade = (0.45F + 0.45F * (float) Math.sin(angle)) * contentAlpha;
+                    graphics.fill(Math.round(ox), Math.round(oy), Math.round(ox) + 2, Math.round(oy) + 2, withAlpha(orbitColor, orbitFade));
                 }
             }
             case ELECTRICITY -> {
-                long step = (long) Math.floor(elapsed * 7.5F);
+                ArchiveTextures.blit(graphics, ArchiveTextures.ENV_ELEC_RIDGE, envX, envY, envW, envH, bgTint);
+
+                float cloudScroll = (elapsed * 7.0F) % envW;
+                int cx0 = envX - Math.round(cloudScroll);
+                ArchiveTextures.blit(graphics, ArchiveTextures.ENV_ELEC_CLOUDS, cx0, envY, envW, 25, withAlpha(0xE8FFFFFF, contentAlpha));
+                ArchiveTextures.blit(graphics, ArchiveTextures.ENV_ELEC_CLOUDS, cx0 + envW, envY, envW, 25, withAlpha(0xE8FFFFFF, contentAlpha));
+
+                long step = (long) Math.floor(elapsed * 7.0F);
                 long hash = mixHash(step);
-                if ((hash & 3L) != 0L) {
-                    int corner = (int) (hash % 4);
-                    int sx = (corner % 2 == 0) ? cx - 42 : cx + 32;
-                    int sy = (corner < 2) ? cy - 28 : cy + 20;
-                    int len = 9 + (int) ((hash >>> 4) % 7);
-                    int sparkColor = switch ((int) ((hash >>> 8) % 3)) {
-                        case 0 -> 0xFFC084FC;
-                        case 1 -> 0xFFE879F9;
-                        default -> 0xFFA9DDF7;
-                    };
-                    graphics.fill(sx, sy, sx + len, sy + 1, withAlpha(sparkColor, 0.78F * contentAlpha));
-                    graphics.fill(sx + len / 2, sy - 3, sx + len / 2 + 1, sy + 4, withAlpha(0xFFF7FBFF, 0.75F * contentAlpha));
+                if ((hash & 7L) == 1L || (hash & 7L) == 5L) {
+                    graphics.fill(envX, envY, envX + envW, envY + envH, withAlpha(0x18A9DDF7, contentAlpha));
+                    int sx = envX + 14 + (int) ((hash >>> 3) % 76);
+                    int sy = envY + 12 + (int) ((hash >>> 9) % 18);
+                    int len = 10 + (int) ((hash >>> 13) % 8);
+                    int color = ((hash & 8L) == 0L) ? 0xFFC084FC : 0xFFE879F9;
+                    graphics.fill(sx, sy, sx + len, sy + 1, withAlpha(color, 0.85F * contentAlpha));
+                    graphics.fill(sx + len / 2, sy, sx + len / 2 + 1, sy + 8, withAlpha(0xFFF7FBFF, 0.82F * contentAlpha));
                 }
             }
             case LIGHT -> {
-                float solarPulse = 0.55F + 0.45F * Mth.sin(elapsed * 1.6F);
-                graphics.fill(cx - 38, cy - 34, cx + 38, cy + 34, withAlpha(0x1CFFD76A, solarPulse * contentAlpha));
-                graphics.fill(cx - 28, cy - 26, cx + 28, cy + 26, withAlpha(0x1AFFFDF4, solarPulse * contentAlpha));
+                ArchiveTextures.blit(graphics, ArchiveTextures.ENV_LIGHT_CATHEDRAL, envX, envY, envW, envH, bgTint);
+                blitRotatedCentered(graphics, ArchiveTextures.ENV_LIGHT_ROSE, cx, cy, 72, 72, elapsed * 0.05F, withAlpha(0x36FFFFFF, contentAlpha));
+
+                float solarPulse = 0.55F + 0.45F * Mth.sin(elapsed * 1.4F);
+                graphics.fill(envX + 10, envY + 10, envX + 24, envY + 56, withAlpha(0x1EFFFDF4, solarPulse * contentAlpha));
+                graphics.fill(envX + envW - 24, envY + 10, envX + envW - 10, envY + 56, withAlpha(0x1EFFF0B5, solarPulse * contentAlpha));
+                graphics.fill(cx - 32, cy - 28, cx + 32, cy + 28, withAlpha(0x18FFD76A, solarPulse * contentAlpha));
                 for (int i = 0; i < 4; i++) {
-                    float twinkle = 0.35F + 0.65F * Math.max(0.0F, Mth.sin(elapsed * 2.3F + i * 1.57F));
-                    int gx = cx + ((i % 2 == 0) ? -42 : 41);
-                    int gy = cy + ((i < 2) ? -28 : 26);
-                    graphics.fill(gx, gy, gx + 2, gy + 2, withAlpha(0xFFC5E8F7, twinkle * contentAlpha));
+                    float twinkle = 0.30F + 0.70F * Math.max(0.0F, Mth.sin(elapsed * 2.1F + i * 1.57F));
+                    int rx = envX + 14 + ((i * 31) % 98);
+                    int ry = envY + envH - 12 + (i % 2) * 4;
+                    graphics.fill(rx, ry, rx + 2, ry + 1, withAlpha(0xFFC5E8F7, twinkle * 0.80F * contentAlpha));
                 }
             }
             case DARK -> {
-                float drift = Mth.sin(elapsed * 0.75F) * 6.0F;
-                graphics.fill(cx - 48 + Math.round(drift), 98, cx - 26 + Math.round(drift), 170, withAlpha(0x45100D18, contentAlpha));
-                graphics.fill(cx + 24 - Math.round(drift), 98, cx + 46 - Math.round(drift), 170, withAlpha(0x3838204F, contentAlpha));
+                ArchiveTextures.blit(graphics, ArchiveTextures.ENV_DARK_ABYSS, envX, envY, envW, envH, bgTint);
+                ArchiveTextures.blit(graphics, ArchiveTextures.ENV_DARK_BRIDGE, envX, envY, envW, envH, bgTint);
+                blitRotatedCentered(graphics, ArchiveTextures.ENV_DARK_ECLIPSE, cx, cy, 60, 60, -elapsed * 0.04F, withAlpha(0x46FFFFFF, contentAlpha));
+
+                float shadowDrift = Mth.sin(elapsed * 0.65F) * 8.0F;
+                graphics.fill(envX + 4 + Math.round(shadowDrift), envY, envX + 30 + Math.round(shadowDrift), envY + envH, withAlpha(0x48100D18, contentAlpha));
+                graphics.fill(envX + envW - 30 - Math.round(shadowDrift), envY, envX + envW - 4 - Math.round(shadowDrift), envY + envH, withAlpha(0x3C38204F, contentAlpha));
+                graphics.fill(envX, envY + envH - 14, envX + envW, envY + envH, withAlpha(0x1AA982C9, contentAlpha));
+
                 for (int i = 0; i < 4; i++) {
-                    float cycle = ((elapsed * 0.22F) + i * 0.25F) % 1.0F;
-                    float wx = cx - 42 + ((i * 27) % 84);
-                    float wy = 104.0F + cycle * 60.0F;
-                    int color = (i % 2 == 0) ? 0xFFA982C9 : 0xFFD7CBE3;
-                    graphics.fill(Math.round(wx), Math.round(wy), Math.round(wx) + 1, Math.round(wy) + 1, withAlpha(color, Mth.sin(cycle * (float) Math.PI) * 0.55F * contentAlpha));
+                    float cycle = ((elapsed * 0.19F) + i * 0.25F) % 1.0F;
+                    float wx = envX + 12.0F + ((i * 31) % 102);
+                    float wy = envY + 8.0F + cycle * (envH - 16.0F);
+                    int wispColor = (i % 2 == 0) ? 0xFFA982C9 : 0xFFD7CBE3;
+                    graphics.fill(Math.round(wx), Math.round(wy), Math.round(wx) + 1, Math.round(wy) + 1, withAlpha(wispColor, Mth.sin(cycle * (float) Math.PI) * 0.58F * contentAlpha));
                 }
             }
         }
 
+        // Subtle recessed inner shadow along showcase perimeter for crisp depth & foreground readability
+        graphics.fill(envX, envY, envX + envW, envY + 3, withAlpha(0x5508060D, contentAlpha));
+        graphics.fill(envX, envY + envH - 4, envX + envW, envY + envH, withAlpha(0x6608060D, contentAlpha));
+        graphics.fill(envX, envY, envX + 2, envY + envH, withAlpha(0x4408060D, contentAlpha));
+        graphics.fill(envX + envW - 2, envY, envX + envW, envY + envH, withAlpha(0x4408060D, contentAlpha));
+
+        // 3. Foreground untinted Nature emblem tile + crisp separation shadow
         int drawX = Math.round(cx - drawW * 0.5F + offsetX);
         int drawY = Math.round(cy - drawH * 0.5F + offsetY);
-        // Never apply a global tint to the Nature emblems
+        graphics.fill(drawX - 1, drawY - 1, drawX + drawW + 1, drawY + drawH + 1, withAlpha(0x7008060D, contentAlpha));
         ArchiveTextures.blit(graphics, ArchiveTextures.emblemFor(nature), drawX, drawY, drawW, drawH, 0xFFFFFFFF);
+
+        // 4. Attuned badge when appropriate
         if (showAttunedBadge) {
-            ArchiveTextures.blit(graphics, ArchiveTextures.BADGE_ATTUNED, Math.round(cx + drawW * 0.36F + offsetX), Math.round(cy - drawH * 0.52F + offsetY), 15, 15);
+            ArchiveTextures.blit(graphics, ArchiveTextures.BADGE_ATTUNED, Math.round(cx + drawW * 0.34F + offsetX), Math.round(cy - drawH * 0.54F + offsetY), 15, 15);
         }
 
         graphics.disableScissor();
+    }
+
+    private static void blitRotatedCentered(
+            GuiGraphicsExtractor graphics,
+            ArchiveTextures.TextureSpec spec,
+            int cx,
+            int cy,
+            int drawW,
+            int drawH,
+            float rotRad,
+            int color
+    ) {
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(cx, cy);
+        if (rotRad != 0.0F) {
+            graphics.pose().rotate(rotRad);
+        }
+        ArchiveTextures.blit(graphics, spec, -drawW / 2, -drawH / 2, drawW, drawH, color);
+        graphics.pose().popMatrix();
     }
 
     private void renderCycleControls(GuiGraphicsExtractor graphics, double vx, double vy) {

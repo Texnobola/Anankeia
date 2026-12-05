@@ -49,6 +49,31 @@ public final class ArchiveTextures {
     public static final TextureSpec ICON_ABILITIES = spec("navigation/nav_abilities_sigil.png", 60, 60);
     public static final TextureSpec BADGE_ATTUNED = spec("navigation/badge_attuned.png", 60, 60);
 
+    // Existing Nature environmental artwork under textures/gui/nature/
+    public static final TextureSpec ENV_FIRE_SKY = natureSpec("fire/sky_volcano.png", 320, 180);
+    public static final TextureSpec ENV_FIRE_CLIFFS = natureSpec("fire/cliffs_mid.png", 320, 180);
+    public static final TextureSpec ENV_FIRE_LAVA = natureSpec("fire/lava_flow.png", 16, 64);
+
+    public static final TextureSpec ENV_WATER_TRENCH = natureSpec("water/env_trench.png", 320, 180);
+    public static final TextureSpec ENV_WATER_MONUMENT = natureSpec("water/monument_left.png", 320, 180);
+    public static final TextureSpec ENV_WATER_FLOW = natureSpec("water/water_flow.png", 16, 64);
+
+    public static final TextureSpec ENV_EARTH_CAVERN = natureSpec("earth/env_cavern.png", 320, 180);
+    public static final TextureSpec ENV_EARTH_STRATA = natureSpec("earth/cavern_strata.png", 320, 180);
+
+    public static final TextureSpec ENV_SPACE_COSMOS = natureSpec("space/env_cosmos.png", 320, 180);
+    public static final TextureSpec ENV_SPACE_VORTEX = natureSpec("space/crest_vortex.png", 128, 128);
+
+    public static final TextureSpec ENV_ELEC_RIDGE = natureSpec("electricity/env_storm_ridge.png", 320, 180);
+    public static final TextureSpec ENV_ELEC_CLOUDS = natureSpec("electricity/storm_clouds.png", 320, 64);
+
+    public static final TextureSpec ENV_LIGHT_CATHEDRAL = natureSpec("light/env_cathedral.png", 320, 180);
+    public static final TextureSpec ENV_LIGHT_ROSE = natureSpec("light/crest_rose.png", 140, 140);
+
+    public static final TextureSpec ENV_DARK_ABYSS = natureSpec("dark/env_abyss.png", 320, 180);
+    public static final TextureSpec ENV_DARK_BRIDGE = natureSpec("dark/broken_bridge.png", 320, 180);
+    public static final TextureSpec ENV_DARK_ECLIPSE = natureSpec("dark/crest_eclipse.png", 88, 88);
+
     // Seven Nature emblems (un-tinted pixel art tiles)
     private static final Map<Nature, TextureSpec> NATURE_EMBLEMS = new EnumMap<>(Nature.class);
 
@@ -99,9 +124,47 @@ public final class ArchiveTextures {
         );
     }
 
+    public static void blitRegion(
+            GuiGraphicsExtractor graphics,
+            TextureSpec spec,
+            int x,
+            int y,
+            float u,
+            float v,
+            int drawWidth,
+            int drawHeight,
+            int srcWidth,
+            int srcHeight,
+            int color
+    ) {
+        graphics.blit(
+                RenderPipelines.GUI_TEXTURED,
+                spec.id(),
+                x,
+                y,
+                u,
+                v,
+                drawWidth,
+                drawHeight,
+                srcWidth,
+                srcHeight,
+                spec.width(),
+                spec.height(),
+                color
+        );
+    }
+
     private static TextureSpec spec(String relativePath, int width, int height) {
         return new TextureSpec(
                 Identifier.fromNamespaceAndPath(anankor.MODID, "textures/gui/archive/" + relativePath),
+                width,
+                height
+        );
+    }
+
+    private static TextureSpec natureSpec(String relativePath, int width, int height) {
+        return new TextureSpec(
+                Identifier.fromNamespaceAndPath(anankor.MODID, "textures/gui/nature/" + relativePath),
                 width,
                 height
         );
