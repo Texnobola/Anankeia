@@ -142,19 +142,125 @@ public final class AnankorDebugCommands {
                                         )
                                 )
                                 .then(Commands.literal("flux")
+                                        .then(Commands.literal("inspect")
+                                                .executes(ctx -> inspectFlux(
+                                                        ctx.getSource(),
+                                                        ctx.getSource().getPlayerOrException()
+                                                ))
+                                                .then(Commands.argument("player", EntityArgument.player())
+                                                        .executes(ctx -> inspectFlux(
+                                                                ctx.getSource(),
+                                                                EntityArgument.getPlayer(ctx, "player")
+                                                        ))
+                                                )
+                                        )
                                         .then(Commands.literal("set")
                                                 .then(Commands.argument("amount", FloatArgumentType.floatArg(0.0F))
                                                         .executes(ctx -> setFlux(
                                                                 ctx.getSource(),
+                                                                ctx.getSource().getPlayerOrException(),
                                                                 FloatArgumentType.getFloat(ctx, "amount")
                                                         ))
+                                                        .then(Commands.argument("player", EntityArgument.player())
+                                                                .executes(ctx -> setFlux(
+                                                                        ctx.getSource(),
+                                                                        EntityArgument.getPlayer(ctx, "player"),
+                                                                        FloatArgumentType.getFloat(ctx, "amount")
+                                                                ))
+                                                        )
                                                 )
                                         )
                                         .then(Commands.literal("fill")
-                                                .executes(ctx -> fillFlux(ctx.getSource()))
+                                                .executes(ctx -> fillFlux(
+                                                        ctx.getSource(),
+                                                        ctx.getSource().getPlayerOrException()
+                                                ))
+                                                .then(Commands.argument("player", EntityArgument.player())
+                                                        .executes(ctx -> fillFlux(
+                                                                ctx.getSource(),
+                                                                EntityArgument.getPlayer(ctx, "player")
+                                                        ))
+                                                )
                                         )
                                         .then(Commands.literal("empty")
-                                                .executes(ctx -> emptyFlux(ctx.getSource()))
+                                                .executes(ctx -> emptyFlux(
+                                                        ctx.getSource(),
+                                                        ctx.getSource().getPlayerOrException()
+                                                ))
+                                                .then(Commands.argument("player", EntityArgument.player())
+                                                        .executes(ctx -> emptyFlux(
+                                                                ctx.getSource(),
+                                                                EntityArgument.getPlayer(ctx, "player")
+                                                        ))
+                                                )
+                                        )
+                                        .then(Commands.literal("gen")
+                                                .then(Commands.literal("set")
+                                                        .then(Commands.argument("rate", FloatArgumentType.floatArg(0.0F))
+                                                                .executes(ctx -> setBaseGeneration(
+                                                                        ctx.getSource(),
+                                                                        ctx.getSource().getPlayerOrException(),
+                                                                        FloatArgumentType.getFloat(ctx, "rate")
+                                                                ))
+                                                                .then(Commands.argument("player", EntityArgument.player())
+                                                                        .executes(ctx -> setBaseGeneration(
+                                                                                ctx.getSource(),
+                                                                                EntityArgument.getPlayer(ctx, "player"),
+                                                                                FloatArgumentType.getFloat(ctx, "rate")
+                                                                        ))
+                                                                )
+                                                        )
+                                                )
+                                                .then(Commands.literal("bonus")
+                                                        .then(Commands.argument("rate", FloatArgumentType.floatArg())
+                                                                .executes(ctx -> setBonusGeneration(
+                                                                        ctx.getSource(),
+                                                                        ctx.getSource().getPlayerOrException(),
+                                                                        FloatArgumentType.getFloat(ctx, "rate")
+                                                                ))
+                                                                .then(Commands.argument("player", EntityArgument.player())
+                                                                        .executes(ctx -> setBonusGeneration(
+                                                                                ctx.getSource(),
+                                                                                EntityArgument.getPlayer(ctx, "player"),
+                                                                                FloatArgumentType.getFloat(ctx, "rate")
+                                                                        ))
+                                                                )
+                                                        )
+                                                )
+                                        )
+                                        .then(Commands.literal("cap")
+                                                .then(Commands.literal("base")
+                                                        .then(Commands.argument("amount", FloatArgumentType.floatArg(0.0F))
+                                                                .executes(ctx -> setBaseCapacity(
+                                                                        ctx.getSource(),
+                                                                        ctx.getSource().getPlayerOrException(),
+                                                                        FloatArgumentType.getFloat(ctx, "amount")
+                                                                ))
+                                                                .then(Commands.argument("player", EntityArgument.player())
+                                                                        .executes(ctx -> setBaseCapacity(
+                                                                                ctx.getSource(),
+                                                                                EntityArgument.getPlayer(ctx, "player"),
+                                                                                FloatArgumentType.getFloat(ctx, "amount")
+                                                                        ))
+                                                                )
+                                                        )
+                                                )
+                                                .then(Commands.literal("bonus")
+                                                        .then(Commands.argument("amount", FloatArgumentType.floatArg())
+                                                                .executes(ctx -> setBonusCapacity(
+                                                                        ctx.getSource(),
+                                                                        ctx.getSource().getPlayerOrException(),
+                                                                        FloatArgumentType.getFloat(ctx, "amount")
+                                                                ))
+                                                                .then(Commands.argument("player", EntityArgument.player())
+                                                                        .executes(ctx -> setBonusCapacity(
+                                                                                ctx.getSource(),
+                                                                                EntityArgument.getPlayer(ctx, "player"),
+                                                                                FloatArgumentType.getFloat(ctx, "amount")
+                                                                        ))
+                                                                )
+                                                        )
+                                                )
                                         )
                                 )
                                 .then(Commands.literal("cooldowns")
@@ -241,18 +347,38 @@ public final class AnankorDebugCommands {
         return Command.SINGLE_SUCCESS;
     }
 
-    private static int setFlux(CommandSourceStack source, float amount) throws CommandSyntaxException {
-        ServerPlayer player = source.getPlayerOrException();
+    private static int inspectFlux(CommandSourceStack source, ServerPlayer target) {
+        PlayerFluxData data = FluxApi.getData(target);
+        source.sendSuccess(
+                () -> Component.literal(String.format(
+                        Locale.ROOT,
+                        "[Debug Flux] %s | Current: %.1f / Max: %.1f (Base Cap: %.1f, Bonus Cap: %.1f) | Effective Gen: %.2f/s (Base: %.2f/s, Bonus: %.2f/s)",
+                        target.getScoreboardName(),
+                        data.currentFlux(),
+                        data.maxFlux(),
+                        data.baseMaxFlux(),
+                        data.bonusMaxFlux(),
+                        data.effectiveGenerationPerSecond(),
+                        data.baseGenerationPerSecond(),
+                        data.bonusGenerationPerSecond()
+                )),
+                false
+        );
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int setFlux(CommandSourceStack source, ServerPlayer target, float amount) throws CommandSyntaxException {
         if (!Float.isFinite(amount) || amount < 0.0F) {
             throw INVALID_FLUX_EXCEPTION.create(amount);
         }
 
-        FluxApi.setCurrentFlux(player, amount);
-        PlayerFluxData updated = FluxApi.getData(player);
+        FluxApi.setCurrentFlux(target, amount);
+        PlayerFluxData updated = FluxApi.getData(target);
         source.sendSuccess(
                 () -> Component.literal(String.format(
                         Locale.ROOT,
-                        "Set Flux to %.1f / %.1f",
+                        "[Debug Flux] Set %s's Flux to %.1f / %.1f",
+                        target.getScoreboardName(),
                         updated.currentFlux(),
                         updated.maxFlux()
                 )),
@@ -261,15 +387,15 @@ public final class AnankorDebugCommands {
         return Command.SINGLE_SUCCESS;
     }
 
-    private static int fillFlux(CommandSourceStack source) throws CommandSyntaxException {
-        ServerPlayer player = source.getPlayerOrException();
-        float maxFlux = FluxApi.getMaxFlux(player);
-        FluxApi.setCurrentFlux(player, maxFlux);
-        PlayerFluxData updated = FluxApi.getData(player);
+    private static int fillFlux(CommandSourceStack source, ServerPlayer target) {
+        float maxFlux = FluxApi.getMaxFlux(target);
+        FluxApi.setCurrentFlux(target, maxFlux);
+        PlayerFluxData updated = FluxApi.getData(target);
         source.sendSuccess(
                 () -> Component.literal(String.format(
                         Locale.ROOT,
-                        "Filled Flux to %.1f / %.1f",
+                        "[Debug Flux] Filled %s's Flux to %.1f / %.1f",
+                        target.getScoreboardName(),
                         updated.currentFlux(),
                         updated.maxFlux()
                 )),
@@ -278,16 +404,98 @@ public final class AnankorDebugCommands {
         return Command.SINGLE_SUCCESS;
     }
 
-    private static int emptyFlux(CommandSourceStack source) throws CommandSyntaxException {
-        ServerPlayer player = source.getPlayerOrException();
-        FluxApi.setCurrentFlux(player, 0.0F);
-        PlayerFluxData updated = FluxApi.getData(player);
+    private static int emptyFlux(CommandSourceStack source, ServerPlayer target) {
+        FluxApi.setCurrentFlux(target, 0.0F);
+        PlayerFluxData updated = FluxApi.getData(target);
         source.sendSuccess(
                 () -> Component.literal(String.format(
                         Locale.ROOT,
-                        "Emptied Flux to %.1f / %.1f",
+                        "[Debug Flux] Emptied %s's Flux to %.1f / %.1f",
+                        target.getScoreboardName(),
                         updated.currentFlux(),
                         updated.maxFlux()
+                )),
+                false
+        );
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int setBaseGeneration(CommandSourceStack source, ServerPlayer target, float rate) throws CommandSyntaxException {
+        if (!Float.isFinite(rate) || rate < 0.0F) {
+            throw INVALID_FLUX_EXCEPTION.create(rate);
+        }
+
+        FluxApi.setBaseGenerationPerSecond(target, rate);
+        PlayerFluxData updated = FluxApi.getData(target);
+        source.sendSuccess(
+                () -> Component.literal(String.format(
+                        Locale.ROOT,
+                        "[Debug Flux] Set %s's base generation to %.2f/s (Effective: %.2f/s)",
+                        target.getScoreboardName(),
+                        updated.baseGenerationPerSecond(),
+                        updated.effectiveGenerationPerSecond()
+                )),
+                false
+        );
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int setBonusGeneration(CommandSourceStack source, ServerPlayer target, float rate) throws CommandSyntaxException {
+        if (!Float.isFinite(rate)) {
+            throw INVALID_FLUX_EXCEPTION.create(rate);
+        }
+
+        FluxApi.setBonusGenerationPerSecond(target, rate);
+        PlayerFluxData updated = FluxApi.getData(target);
+        source.sendSuccess(
+                () -> Component.literal(String.format(
+                        Locale.ROOT,
+                        "[Debug Flux] Set %s's bonus generation to %.2f/s (Effective: %.2f/s)",
+                        target.getScoreboardName(),
+                        updated.bonusGenerationPerSecond(),
+                        updated.effectiveGenerationPerSecond()
+                )),
+                false
+        );
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int setBaseCapacity(CommandSourceStack source, ServerPlayer target, float amount) throws CommandSyntaxException {
+        if (!Float.isFinite(amount) || amount < 0.0F) {
+            throw INVALID_FLUX_EXCEPTION.create(amount);
+        }
+
+        FluxApi.setBaseMaxFlux(target, amount);
+        PlayerFluxData updated = FluxApi.getData(target);
+        source.sendSuccess(
+                () -> Component.literal(String.format(
+                        Locale.ROOT,
+                        "[Debug Flux] Set %s's base capacity to %.1f (Max: %.1f, Current: %.1f)",
+                        target.getScoreboardName(),
+                        updated.baseMaxFlux(),
+                        updated.maxFlux(),
+                        updated.currentFlux()
+                )),
+                false
+        );
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int setBonusCapacity(CommandSourceStack source, ServerPlayer target, float amount) throws CommandSyntaxException {
+        if (!Float.isFinite(amount)) {
+            throw INVALID_FLUX_EXCEPTION.create(amount);
+        }
+
+        FluxApi.setBonusMaxFlux(target, amount);
+        PlayerFluxData updated = FluxApi.getData(target);
+        source.sendSuccess(
+                () -> Component.literal(String.format(
+                        Locale.ROOT,
+                        "[Debug Flux] Set %s's bonus capacity to %.1f (Max: %.1f, Current: %.1f)",
+                        target.getScoreboardName(),
+                        updated.bonusMaxFlux(),
+                        updated.maxFlux(),
+                        updated.currentFlux()
                 )),
                 false
         );
@@ -350,9 +558,14 @@ public final class AnankorDebugCommands {
                         .append(natureComponent)
                         .append(String.format(
                                 Locale.ROOT,
-                                " | Flux: %.1f / %.1f | Fireball: %s | Water Whip: %s | Stone Guard: %s (Active: %s) | Rift Step: %s | Chain Lightning: %s | Radiant Lance: %s (%s) | Cursebrand: %s (Active: %s)",
+                                " | Flux: %.1f / %.1f (Base: %.1f, Bonus: %.1f) | Gen: %.2f/s (Base: %.2f, Bonus: %.2f) | Fireball: %s | Water Whip: %s | Stone Guard: %s (Active: %s) | Rift Step: %s | Chain Lightning: %s | Radiant Lance: %s (%s) | Cursebrand: %s (Active: %s)",
                                 fluxData.currentFlux(),
                                 fluxData.maxFlux(),
+                                fluxData.baseMaxFlux(),
+                                fluxData.bonusMaxFlux(),
+                                fluxData.effectiveGenerationPerSecond(),
+                                fluxData.baseGenerationPerSecond(),
+                                fluxData.bonusGenerationPerSecond(),
                                 formatCooldown(fireballCd),
                                 formatCooldown(waterWhipCd),
                                 formatCooldown(stoneGuardCd),

@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 
 import com.anankor.mod.ability.AbilityEntities;
 import com.anankor.mod.flux.FluxAttachments;
+import com.anankor.mod.flux.FluxSystemGameTests;
 import com.anankor.mod.nature.NatureAssignmentGameTests;
 import com.anankor.mod.nature.NatureAttachments;
 import com.mojang.logging.LogUtils;
@@ -101,6 +102,7 @@ public class anankor {
         FluxAttachments.ATTACHMENT_TYPES.register(modEventBus);
         AbilityEntities.ENTITY_TYPES.register(modEventBus);
         NatureAssignmentGameTests.TEST_FUNCTIONS.register(modEventBus);
+        FluxSystemGameTests.TEST_FUNCTIONS.register(modEventBus);
 
         // Register ourselves for server and other game events we are interested in.
         // Note that this is necessary if and only if we want *this* class (anankor) to

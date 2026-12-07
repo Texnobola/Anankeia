@@ -8,6 +8,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.serialization.DataResult;
 import io.netty.buffer.Unpooled;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
@@ -17,13 +18,16 @@ import net.minecraft.gametest.framework.TestData;
 import net.minecraft.gametest.framework.TestEnvironmentDefinition;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.Connection;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.server.permissions.PermissionSet;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -115,8 +119,14 @@ public final class NatureAssignmentGameTests {
     }
 
     private static ServerPlayer createTestPlayer(ServerLevel level, String name) {
+        MinecraftServer server = level.getServer();
         GameProfile profile = new GameProfile(UUID.randomUUID(), name);
-        return new ServerPlayer(level.getServer(), level, profile, ClientInformation.createDefault());
+        CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
+        ServerPlayer player = new ServerPlayer(server, level, profile, cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        player.connection = new ServerGamePacketListenerImpl(server, connection, player, cookie);
+        return player;
     }
 
     private static void testLoginStaysUnassigned(GameTestHelper helper) {
@@ -300,94 +310,87 @@ public final class NatureAssignmentGameTests {
         MinecraftServer server = level.getServer();
         ServerPlayer playerOne = createTestPlayer(level, "anankor_test_1");
         ServerPlayer playerTwo = createTestPlayer(level, "anankor_test_2");
-        server.getPlayerList().getPlayers().add(playerOne);
-        server.getPlayerList().getPlayers().add(playerTwo);
+        CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
+
+        // Unauthorized non-op client blocked
+        CommandSourceStack unprivileged = playerOne.createCommandSourceStack().withPermission(PermissionSet.NO_PERMISSIONS);
+        boolean unauthorizedFailed = false;
         try {
-            CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
-
-            // Unauthorized non-op client blocked
-            CommandSourceStack unprivileged = playerOne.createCommandSourceStack().withPermission(PermissionSet.NO_PERMISSIONS);
-            boolean unauthorizedFailed = false;
-            try {
-                dispatcher.execute("anankor debug nature set fire", unprivileged);
-            } catch (CommandSyntaxException expected) {
-                unauthorizedFailed = true;
-            }
-            helper.assertTrue(unauthorizedFailed, "Non-gamemaster command execution must fail");
-            helper.assertFalse(
-                    NatureAssignmentService.getNatureData(playerOne).hasNature(),
-                    "Unauthorized command must not assign Nature"
-            );
-
-            // Op debug commands targeting playerOne must not overwrite playerTwo
-            CommandSourceStack opSource = server.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER);
-            for (Nature nature : Nature.values()) {
-                try {
-                    dispatcher.execute(
-                            "anankor debug nature set " + nature.getId() + " " + playerOne.getStringUUID(),
-                            opSource
-                    );
-                } catch (CommandSyntaxException e) {
-                    helper.fail("Failed debug nature set for " + nature.getId() + ": " + e.getMessage());
-                    return;
-                }
-                helper.assertTrue(
-                        NatureAssignmentService.getAssignedNature(playerOne).orElse(null) == nature,
-                        "Debug set failed for " + nature.getId()
-                );
-                helper.assertFalse(
-                        NatureAssignmentService.getNatureData(playerTwo).hasNature(),
-                        "Setting playerOne must not affect playerTwo"
-                );
-            }
-
-            // Debug get command succeeds
-            try {
-                dispatcher.execute("anankor debug nature get " + playerOne.getStringUUID(), opSource);
-            } catch (CommandSyntaxException e) {
-                helper.fail("Debug nature get failed: " + e.getMessage());
-                return;
-            }
-
-            // Invalid nature rejected
-            boolean invalidCmdFailed = false;
-            try {
-                dispatcher.execute("anankor debug nature set ice", opSource);
-            } catch (CommandSyntaxException expected) {
-                invalidCmdFailed = true;
-            }
-            helper.assertTrue(invalidCmdFailed, "Invalid nature command argument 'ice' must fail");
-
-            // Unconfirmed clear rejected
-            boolean clearWithoutConfirmFailed = false;
-            try {
-                dispatcher.execute("anankor debug nature clear", opSource);
-            } catch (CommandSyntaxException expected) {
-                clearWithoutConfirmFailed = true;
-            }
-            helper.assertTrue(clearWithoutConfirmFailed, "Unconfirmed 'clear' without 'confirm' must fail");
-            helper.assertTrue(
-                    NatureAssignmentService.getNatureData(playerOne).hasNature(),
-                    "playerOne Nature must survive unconfirmed clear"
-            );
-
-            // Confirmed clear succeeds for target player only
-            try {
-                dispatcher.execute("anankor debug nature clear confirm " + playerOne.getStringUUID(), opSource);
-            } catch (CommandSyntaxException e) {
-                helper.fail("Confirmed clear failed: " + e.getMessage());
-                return;
-            }
-            helper.assertFalse(
-                    NatureAssignmentService.getNatureData(playerOne).hasNature(),
-                    "Confirmed clear must remove playerOne's assignment"
-            );
-
-            helper.succeed();
-        } finally {
-            server.getPlayerList().getPlayers().remove(playerOne);
-            server.getPlayerList().getPlayers().remove(playerTwo);
+            dispatcher.execute("anankor debug nature set fire", unprivileged);
+        } catch (CommandSyntaxException expected) {
+            unauthorizedFailed = true;
         }
+        helper.assertTrue(unauthorizedFailed, "Non-gamemaster command execution must fail");
+        helper.assertFalse(
+                NatureAssignmentService.getNatureData(playerOne).hasNature(),
+                "Unauthorized command must not assign Nature"
+        );
+
+        // Op debug commands targeting playerOne must not overwrite playerTwo
+        CommandSourceStack opSource = playerOne.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER);
+        for (Nature nature : Nature.values()) {
+            try {
+                dispatcher.execute(
+                        "anankor debug nature set " + nature.getId() + " @s",
+                        opSource
+                );
+            } catch (CommandSyntaxException e) {
+                helper.fail("Failed debug nature set for " + nature.getId() + ": " + e.getMessage());
+                return;
+            }
+            helper.assertTrue(
+                    NatureAssignmentService.getAssignedNature(playerOne).orElse(null) == nature,
+                    "Debug set failed for " + nature.getId()
+            );
+            helper.assertFalse(
+                    NatureAssignmentService.getNatureData(playerTwo).hasNature(),
+                    "Setting playerOne must not affect playerTwo"
+            );
+        }
+
+        // Debug get command succeeds
+        try {
+            dispatcher.execute("anankor debug nature get @s", opSource);
+        } catch (CommandSyntaxException e) {
+            helper.fail("Debug nature get failed: " + e.getMessage());
+            return;
+        }
+
+        // Invalid nature rejected
+        boolean invalidCmdFailed = false;
+        try {
+            dispatcher.execute("anankor debug nature set ice", opSource);
+        } catch (CommandSyntaxException expected) {
+            invalidCmdFailed = true;
+        }
+        helper.assertTrue(invalidCmdFailed, "Invalid nature command argument 'ice' must fail");
+
+        // Unconfirmed clear rejected
+        boolean clearWithoutConfirmFailed = false;
+        try {
+            dispatcher.execute("anankor debug nature clear", opSource);
+        } catch (CommandSyntaxException expected) {
+            clearWithoutConfirmFailed = true;
+        }
+        helper.assertTrue(clearWithoutConfirmFailed, "Unconfirmed 'clear' without 'confirm' must fail");
+        helper.assertTrue(
+                NatureAssignmentService.getNatureData(playerOne).hasNature(),
+                "playerOne Nature must survive unconfirmed clear"
+        );
+
+        // Confirmed clear succeeds for target player only
+        try {
+            dispatcher.execute("anankor debug nature clear confirm @s", opSource);
+        } catch (CommandSyntaxException e) {
+            helper.fail("Confirmed clear failed: " + e.getMessage());
+            return;
+        }
+        helper.assertFalse(
+                NatureAssignmentService.getNatureData(playerOne).hasNature(),
+                "Confirmed clear must remove playerOne's assignment"
+        );
+
+        helper.succeed();
     }
 
     private static void testRevealGating(GameTestHelper helper) {

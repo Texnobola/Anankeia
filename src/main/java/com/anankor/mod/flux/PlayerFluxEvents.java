@@ -7,31 +7,17 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 /**
- * Handles server-controlled passive Flux regeneration.
+ * Delegates server-side player tick events to {@link FluxGenerationService}.
  */
 @EventBusSubscriber(modid = anankor.MODID)
 public final class PlayerFluxEvents {
-    private static final int REGEN_INTERVAL_TICKS = 5;
-    private static final float BASE_REGEN_PER_SECOND = 5.0f;
-
     private PlayerFluxEvents() {
     }
 
     @SubscribeEvent
     public static void onPlayerTickPost(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || player.level().isClientSide()) {
-            return;
+        if (event.getEntity() instanceof ServerPlayer player && !player.level().isClientSide()) {
+            FluxGenerationService.tickPassiveGeneration(player);
         }
-        if (!player.isAlive() || player.tickCount <= 0 || player.tickCount % REGEN_INTERVAL_TICKS != 0) {
-            return;
-        }
-
-        PlayerFluxData data = FluxApi.getData(player);
-        if (data.isFull()) {
-            return;
-        }
-
-        float regenAmount = BASE_REGEN_PER_SECOND * (REGEN_INTERVAL_TICKS / 20.0f);
-        FluxApi.addFlux(player, regenAmount);
     }
 }
