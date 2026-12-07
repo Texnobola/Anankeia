@@ -1,9 +1,9 @@
 # Architecture Decision Record: Environmental Flux Spatial Representation & Storage
 
-- **Status:** Proposed — Design Only (Awaiting Explicit Author Canon Decisions)
-- **Task:** Task E — Environmental Flux Spatial Model
+- **Status:** **Approved Architectural Direction — Option D (Hybrid Spatial Model)** (Approved December 7, 2026; spatial scale, vertical subdivision, and numerical mechanics remain unresolved)
+- **Tasks:** Task E (Initial Spatial ADR) & Task E.1 (Option D Approval, Region Geometry Contract & Persistence Feasibility Review)
 - **Repository:** `Texnobola/Anankeia` (`main`)
-- **Baseline:** Commit `14dd041b9c2338aca7ff0cc4b5cf9d50bba35153` (`the D`)
+- **Baseline:** Commit `d041a82fcdc1f01d77fab6f5745323d634ab2b36` (`the E`)
 - **Platform:** Minecraft `26.2` | NeoForge `26.2.0.95` | Java `25` | Mod ID `anankor`
 
 ---
@@ -16,17 +16,31 @@ Task D established the minimal server-authoritative query domain for Environment
 - `EnvironmentalFluxProvider` (`UNCONFIGURED` default)
 - `EnvironmentalFluxService`
 
-Because `EnvironmentalFluxService` currently delegates to `EnvironmentalFluxProvider.UNCONFIGURED` and returns unavailable samples, the next major architectural question is:
+Task E evaluated four spatial candidates for representing and storing Environmental Flux across the Minecraft world. On **December 7, 2026**, the project author approved **Option D — Hybrid Environmental Flux Spatial Model** as the target technical architecture.
 
-> **How should local Environmental Flux be spatially represented, persisted, updated over time, and queried in the Minecraft world?**
+**Task E.1 additions:**
+1. Record explicit author approval of **Option D** and distinguish the approved three-layer software architecture from unresolved lore and numeric rules.
+2. Specify the formal **Region Geometry Contract** (including negative-coordinate floor-division math and optional vertical subdivision evaluation).
+3. Specify the **Server Configuration Contract** and safe unconfigured/schema-migration guarantees.
+4. Correct earlier `SavedDataStorage` + LRU cache assumptions based on bytecode/API inspection of Minecraft `26.2` and NeoForge `26.2.0.95`.
 
-**Scope boundary:** This document is strictly an Architecture Decision Record (ADR). It evaluates options, recommends a technical architecture, and isolates unresolved lore/design decisions requiring explicit author approval. It does **not** implement storage, simulation mechanics, persistence schemas, or gameplay effects, and it preserves all Task A–D behavior unchanged.
+**Scope boundary:** This ADR defines design contracts only. It does **not** implement configuration registration, coordinate types, storage, caching, depletion, replenishment, leakage deposits, plant mechanics, or gameplay effects, and it preserves all Task A–D behavior unchanged.
 
 ---
 
-## 2. Established Canon Constraints vs. Unresolved Canon
+## 2. Approved Architecture, Canon Constraints & Unresolved Decisions
 
-### 2.1 Established Anankeia Canon
+### 2.1 Approved Technical Direction (Option D — Hybrid Spatial Model, Approved Dec 7, 2026)
+
+Option D separates Environmental Flux into three distinct layers behind `EnvironmentalFluxProvider`:
+
+1. **Layer 1 — Broad Environmental Background Field:** Represents broad Environmental Flux distribution across the world, supporting invisible fog and currents. Generation algorithm, spatial variation, and dimension baseline distribution remain unresolved and pluggable.
+2. **Layer 2 — Sparse Finite Local Reservoirs:** Stores mutable local Environmental Flux supply and deviations from the background using **coarse multi-chunk spatial cells**, rather than treating every individual Minecraft chunk as an independent canonical reservoir. Only areas deviating from equilibrium require persistent state.
+3. **Layer 3 — Localized Accumulation Conditions:** Tracks localized accumulation states such as **Suffocated Flux**. Suffocated Flux remains an accumulation condition of Environmental Flux—not a separate substance or independent resource pool.
+
+*Important distinction:* Approving Option D establishes a **software engineering architecture**, not new lore or numerical constants.
+
+### 2.2 Established Anankeia Canon
 
 1. **Ubiquitous medium:** Environmental Flux exists throughout the world as invisible fog and currents.
 2. **Global vs. local supply:** Global Environmental Flux is effectively infinite, whereas local environmental supply in an area is finite.
@@ -42,46 +56,45 @@ Because `EnvironmentalFluxService` currently delegates to `EnvironmentalFluxProv
 7. **Suffocated Flux & plants:** Suffocated Flux is an environmental Flux accumulation condition—not a distinct substance—and plants can recondition Suffocated Flux.
 8. **Strict separation from Personal Flux:** Ordinary living beings generate and store Personal Flux internally (`PlayerFluxData`) and do not normally draw or auto-refill Personal Flux from Environmental Flux.
 
-### 2.2 Unresolved Canon Decisions (Must Not Be Assumed or Invented)
+### 2.3 Remaining Unresolved Decisions (Must Not Be Assumed or Invented)
 
-The following rules are **unresolved** and must remain configurable or abstracted behind interfaces until explicitly decided by the project author:
-- Spatial extent of a local Environmental Flux area (chunk, multi-chunk region, custom zone, or layered field).
-- Numerical density units, concentration values, or thresholds mapping state to the 5 tiers.
-- Local reservoir capacity.
-- Replenishment and depletion rates or formulas.
-- Neighboring diffusion or current-flow rules across boundaries.
-- Collision, mixing, chaos, and natural/unnatural environmental generation formulas.
-- Exact leakage absorption ratios or dispersion conditions.
-- Suffocated Flux accumulation thresholds, progression, and plant reconditioning conditions/rates.
-- Overwhelm/intoxication concentration thresholds, exposure durations, and exact status-effect mechanics.
+Until explicitly decided by the project author, no implementation may hardcode defaults for:
+- Number of chunks per spatial cell or exact block dimensions of a cell.
+- Whether spatial cells are vertically uniform (`(dimension, regionX, regionZ)`) or vertically subdivided (`(dimension, regionX, regionY, regionZ)`).
+- Cell-boundary interpolation, smoothing, or cross-cell diffusion.
+- Background field algorithm and dimension concentration distribution.
+- Local reservoir capacity, numerical concentration values, or density thresholds mapping state to the 5 tiers.
+- Replenishment rates, depletion formulas, collision/mixing generation quantities, or leakage absorption ratios.
+- Offline or unloaded-area catch-up simulation rules.
+- Suffocated Flux accumulation thresholds, plant reconditioning rates/conditions, and player overwhelm/intoxication parameters.
 
 ---
 
-## 3. Current Task D Architecture & Compatibility
+## 3. Current Task D Compatibility & Future Provider Composition
 
-### 3.1 Existing Task D Surface
+### 3.1 Existing Task D Surface (Preserved Unchanged)
 
-- `src/main/java/com/anankor/mod/flux/environment/EnvironmentalFluxConcentration.java`: Five-tier enum (`LOW`, `NORMAL`, `HIGH`, `EXTREME`, `CRITICAL`) with lowercase IDs, `StringRepresentable`, `CODEC`, and non-fallback `fromId(...)`. No unavailable sentinel or numerical values.
+- `src/main/java/com/anankor/mod/flux/environment/EnvironmentalFluxConcentration.java`: Five-tier enum (`LOW`, `NORMAL`, `HIGH`, `EXTREME`, `CRITICAL`) with lowercase IDs, `StringRepresentable`, `CODEC`, and non-fallback `fromId(...)`. No unavailable sentinel or numeric values.
 - `src/main/java/com/anankor/mod/flux/environment/EnvironmentalFluxSample.java`: Immutable `(boolean available, @Nullable EnvironmentalFluxConcentration concentration)` enforcing that available samples always carry a tier and unavailable samples carry `null` (never defaulting to `NORMAL`).
 - `src/main/java/com/anankor/mod/flux/environment/EnvironmentalFluxProvider.java`: `@FunctionalInterface` with `getConcentration(ServerLevel level, BlockPos pos)` and `UNCONFIGURED` neutral default.
 - `src/main/java/com/anankor/mod/flux/environment/EnvironmentalFluxService.java`: Static server-authoritative facade validating non-null `ServerLevel`, non-client execution (`!level.isClientSide()`), immutable `BlockPos`, and safe coercion of missing/null responses to `EnvironmentalFluxSample.unavailable()`.
 
-### 3.2 Compatibility Across All Four Spatial Models
+### 3.2 Hybrid Layer Composition Behind `EnvironmentalFluxProvider`
 
-Every spatial model examined in Section 4 evaluates at `(ServerLevel, BlockPos)` on the authoritative server thread:
-- **Chunk reservoirs (Option A)** derive `ChunkPos.containing(pos)` directly from `(level, pos)`.
-- **Multi-chunk regions (Option B)** derive region coordinates from `(pos.getX() >> shift, pos.getZ() >> shift)` or chunk floor-division cleanly inside the provider.
-- **Continuous fields (Option C)** evaluate deterministically at `(level.dimension(), pos.getX(), pos.getY(), pos.getZ())`.
-- **Hybrid layers (Option D)** combine `(level, pos)` field sampling with local cell/overlay lookup inside a single provider without changing callers.
+Every spatial option—including the approved Option D three-layer pipeline—evaluates server-side at `(ServerLevel, BlockPos)` inside `EnvironmentalFluxProvider`:
+1. If geometry or configuration is missing/unconfigured, return `EnvironmentalFluxSample.unavailable()` immediately.
+2. Map `(level.dimension(), pos)` arithmetically to a coarse cell coordinate without loading chunks.
+3. Sample Layer 1 (Background Field) for `(level, pos)`.
+4. Look up Layer 2 (Sparse Local Reservoir) if an active/persisted deviation exists, applying lazy elapsed-time catch-up if appropriate.
+5. Check Layer 3 (Localized Accumulation Conditions such as Suffocated Flux).
+6. Compose Layers 1–3 via a policy into one of the five `EnvironmentalFluxConcentration` tiers wrapped in `EnvironmentalFluxSample.of(...)`.
 
-No caller of `EnvironmentalFluxService.queryConcentration(...)` needs to know whether storage is chunk-based, region-based, field-based, or hybrid.
+### 3.3 Proposed Minimal Future Query Extensions (Design Only)
 
-### 3.3 Proposed Minimal Future Query API Extensions (Design Only)
-
-Future gameplay systems (intoxication checks, sensory perception, plants, environmental drawing/interactions, debug inspection) will likely need richer state than concentration tier alone without leaking storage units or coupling capacity to tier:
+Future callers requiring supply, replenishment, or accumulation awareness beyond concentration tier should read a minimal snapshot contract without coupling concentration tiers to capacity or leaking unfinalized units:
 
 ```java
-// DESIGN-ONLY SKETCH — NOT IMPLEMENTED IN TASK E
+// DESIGN-ONLY SKETCH — NOT IMPLEMENTED IN TASK E.1
 public interface EnvironmentalFluxSnapshot {
     boolean available();
     @Nullable EnvironmentalFluxConcentration concentration();
@@ -91,207 +104,203 @@ public interface EnvironmentalFluxSnapshot {
 }
 ```
 
-Design rules for future query extensions:
-1. Keep the five `EnvironmentalFluxConcentration` tiers independent of local storage capacity (capacity limits volume; concentration reflects density/intensity).
-2. `unavailable` must remain an explicit state and never silently collapse into `NORMAL`.
-3. Detailed internal numbers (if introduced after canon sign-off) stay inside provider internals or debug/inspection diagnostics rather than hardcoding unfinalized units into public gameplay contracts.
+Invariants preserved across future extensions:
+- `EnvironmentalFluxConcentration` remains strictly a five-tier state independent of local storage capacity.
+- Unavailable or unconfigured queries remain explicitly unavailable and never fall back to `NORMAL`.
 
 ---
 
-## 4. Analysis of Four Spatial Architecture Options
+## 4. Summary of Evaluated Spatial Options
 
-### Option A — Chunk-Based Reservoirs (`16 × 16` full-height columns)
-
-Each Minecraft `LevelChunk` owns an Environmental Flux record (e.g., via a NeoForge `AttachmentType<T>` attached to `LevelChunk`).
-
-- **Storage & lifecycle:** Attached state loads/saves automatically inside chunk region `.mca` files via NeoForge's `IAttachmentHolder` (`LevelChunk` implements `IAttachmentHolder`), and unloads automatically when the chunk unloads.
-- **Boundary behavior:** Adjacent blocks separated by 1 meter across a chunk line belong to completely independent reservoirs unless explicit cross-chunk diffusion runs constantly.
-- **Trade-offs:**
-  - *Pros:* Automatic persistence tied to chunk lifecycle; trivial `O(1)` lookup on already-loaded chunks (`level.getChunkAt(pos)`).
-  - *Cons:* Conflates technical chunk geometry (`16 × 16`) with a canon spatial unit; forces storing/tracking potentially tens of thousands of reservoirs across explored worlds (unless non-default state is omitted); high risk of sharp "checkerboard" concentration seams and artificial edge-farming (standing 1 block across a chunk border to exploit fresh Flux). Also, querying an unloaded coordinate either forces chunk loading (severe lag risk) or returns unavailable.
-
-### Option B — Multi-Chunk Region Grid (Coarse Spatial Cells)
-
-World space is partitioned per dimension into configurable coarse spatial cells covering $K \times K$ chunks (or $M \times M$ blocks), without choosing $K$ in this ADR (kept as server config until finalized).
-
-- **Coordinate mapping:** A block at `(x, z)` maps cleanly to cell `(rx, rz) = (Math.floorDiv(SectionPos.blockToSectionCoord(x), K), Math.floorDiv(SectionPos.blockToSectionCoord(z), K))` (or power-of-two bit-shift when constrained cleanly), isolated per `ResourceKey<Level>` dimension. Vertical slicing (single column vs. broad Y-band layers, if canon later desires depth differentiation between sky/surface/deep underground) stays orthogonal via optional `ry` indexing.
-- **Query performance & borders:** Direct arithmetic lookup in an in-memory spatial map + LRU eviction (`O(1)` hash/long-key lookup using packed cell coordinates). Because cells are larger than single action radii, artificial single-chunk seams happen far less often; optional spatial blending/sampling at borders can smooth visual/tier transitions without forcing per-tick chunk neighbor simulation.
-- **Persistence:** Works best with **sparse persistence**: cells in baseline equilibrium need zero disk footprint until modified by depletion, leakage, collisions, or Suffocated Flux.
-- **Trade-offs:**
-  - *Pros:* Cell scale aligns with gameplay "areas" rather than arbitrary `16 × 16` build chunks; sparse allocation avoids bloating every explored chunk; decouples cell size ($K$) from chunk size; avoids forcing chunk loads on queries.
-  - *Cons:* Needs explicit lazy persistence/eviction management rather than riding `LevelChunk` automatically; hard borders still exist unless query sampling blends across cell centers or diffusion is later implemented.
-
-### Option C — Continuous Spatial Field
-
-Concentration and local conditions are computed from deterministic spatial functions (dimension seed + world coordinates + time) with optional sparse localized perturbation stamps.
-
-- **Sampling & cost:** Deterministic queries evaluate mathematically in `O(1)` per `(level, pos)` anywhere in any dimension, producing smooth organic gradients with zero border seams and minimal baseline memory/disk cost.
-- **Finite local supply problem:** Pure procedural fields are stateless functions—they naturally represent spatial *variation* (broad currents/fog density), **not** stateful finite consumption, localized depletion, or lingering Suffocated Flux unless backed by mutable localized state deltas!
-- **Persistence of modifications:** Representing arbitrary depletion deltas over a continuous field quickly requires storing spatial delta blobs (falling back toward Option B or Option D anyway).
-- **Trade-offs:**
-  - *Pros:* Ideal match for "invisible fog and currents", smooth world-wide gradients, zero storage overhead for untouched terrain, zero seam artifacts.
-  - *Cons:* Cannot enforce "consumption > replenishment causes local depletion" or "Suffocated Flux accumulation" cleanly on its own without mutable state storage.
-
-### Option D — Hybrid Spatial Model (Baseline Field + Local Cell Reservoirs + Localized Conditions)
-
-Separates Environmental Flux into three cleanly composable layers keyed per dimension:
-
-1. **Broad Background Field (Stateless / Deterministic):** Optional spatial baseline representing natural world fog/current variation and dimension character (with configurable fallback when uniform baseline is desired).
-2. **Coarse Finite Local Reservoirs / Deviations (Stateful, Sparse Multi-Chunk Cells):** Mutable local supply/deviation cells storing local depletion, replenishment deficit, and collision/action surges only where non-baseline activity exists.
-3. **Localized Accumulation Overlay (Condition State):** Suffocated Flux intensity/condition tracked cleanly alongside cell state (or localized sub-cell hotspots) so accumulation is modeled as a condition of Environmental Flux rather than a second Flux substance, allowing plant reconditioning to act locally.
-
-- **Query composition:** At `(ServerLevel, BlockPos)`, the provider evaluates lazy time catch-up on the active coarse cell (if present), combines baseline field + local supply deviation + localized accumulation, and maps the result to `(EnvironmentalFluxSample / EnvironmentalFluxConcentration)` via a replaceable policy interface.
-- **Trade-offs:**
-  - *Pros:* Matches canon semantics natively—infinite global fog & currents (Layer 1) + finite depletable local supply (Layer 2) + Suffocated Flux & plant reconditioning (Layer 3); eliminates disk bloat on untouched explored chunks via sparse cell storage; isolates unresolved numeric constants into independent layer policies.
-  - *Cons:* Higher initial architectural design discipline needed to keep layers cleanly separated and prevent over-engineering simple behavior before canon numbers exist.
+| Option | Core Concept | Summary Verdict |
+|---|---|---|
+| **Option A — Chunk Reservoirs** | Independent reservoir per `16 × 16` chunk | Rejected: couples world mechanics to arbitrary build-chunk seams and scales poorly with explored chunks. |
+| **Option B — Multi-Chunk Region Grid** | Configurable coarse multi-chunk cells | Adopted as Layer 2 storage foundation; lacks natural continuous baseline fog/currents alone. |
+| **Option C — Continuous Spatial Field** | Deterministic position/dimension math | Adopted as Layer 1 baseline concept; stateless alone, cannot model finite local depletion. |
+| **Option D — Hybrid Spatial Model** | Field (L1) + Coarse Cells (L2) + Accumulation (L3) | **Approved Dec 7, 2026:** models global fog + finite local pools + Suffocated Flux condition cleanly. |
 
 ---
 
-## 5. Storage and Persistence Comparison (Minecraft 26.2 / NeoForge 26.2.0.95)
+## 5. Region Geometry Contract (Design Specification)
 
-Inspected actual Minecraft `26.2` (`minecraft-patched-26.2.0.95.jar`) and NeoForge `26.2.0.95` (`neoforge-26.2.0.95-universal.jar`) APIs available in this workspace:
+Future Layer 2 and Layer 3 storage must map world block coordinates into immutable, deterministic, dimension-isolated coarse spatial identifiers without touching chunks or level loading.
 
-1. **NeoForge Chunk Attachments (`AttachmentType` on `LevelChunk implements IAttachmentHolder`)**
-   - *Save/Load:* Serialized automatically inside chunk `.mca` NBT via `AttachmentType.Builder.serialize(Codec<T>)`; loads on chunk load and drops when chunk unloads.
-   - *Scaling & Risk:* Scoped automatically per dimension (`LevelChunk`). Poor fit for multi-chunk cells (Option B/D) because one region would have to elect a single anchor chunk (failing whenever anchor chunk is unloaded while edge chunks are loaded). Even for Option A, only attaching/serializing non-baseline state avoids disk bloat across unexplored/untouched chunks, though `getData` auto-creates defaults unless `getExistingDataOrNull` is used carefully.
+### 5.1 Coordinate Models: 2D Column vs. Optional 3D Vertical Subdivision
 
-2. **NeoForge Level Attachments (`AttachmentType` on `Level implements IAttachmentHolder`)**
-   - *Save/Load:* Attaches directly to each `ServerLevel` (natural dimension separation via Overworld/Nether/End/custom dimensions).
-   - *Scaling & Risk:* Entire attached object stays in memory for the lifetime of the dimension and serializes monolithically on level save. On large multiplayer worlds (e.g., 50,000+ explored regions), keeping all world environmental state in a single `Level` attachment causes unbounded RAM growth and save-thread hitches. Suitable only for small dimension-wide metadata or a thin manager registry referencing sharded storage.
+- **2D Horizontal Column Model (`RegionCoord2D`):**
+  - Conceptual key: `(ResourceKey<Level> dimension, int regionX, int regionZ)`
+  - Fits vertically uniform Environmental Flux columns across full dimension height.
+- **3D Vertical Subdivision Model (`RegionCoord3D`):**
+  - Conceptual key: `(ResourceKey<Level> dimension, int regionX, int regionY, int regionZ)`
+  - Supports vertical separation (for example sky vs. surface vs. deep underground) if canon later requires altitude-distinct reservoirs.
 
-3. **Single Per-Dimension `SavedData` (`ServerLevel.getDataStorage()` -> `SavedDataStorage` + `SavedDataType`)**
-   - *Save/Load:* Codec-backed persistence (`SavedDataType(Identifier, Supplier<T>, Codec<T>)`), saved asynchronously via `SavedDataStorage.scheduleSave()` when `setDirty()` is marked.
-   - *Scaling & Risk:* Same scaling flaw as monolithic Level attachments if *all* regions live in one `.dat` file—every minor Flux change marks the entire dimension `SavedData` dirty, serializing the whole map on autosave (`O(N_total)` save cost) and keeping it in memory forever.
+**Open Author Decision:** Do **not** lock 2D vs. 3D yet. The geometry abstraction should define an immutable coordinate/key contract capable of supporting either column-uniform (`regionY = 0` or vertical stride disabled) or subdivided vertical cells once approved cleanly through configuration.
 
-4. **Sharded Region-File `SavedData` / Managed Per-Macro-Region Storage (`SavedDataStorage` per super-region, e.g. `"anankor/env_flux/r_X_Z"`) + In-Memory LRU Cache**
-   - *Save/Load:* Groups multiple coarse reservoir cells (say a macro-shard of $8 \times 8$ or $16 \times 16$ cells) into a dedicated `SavedDataType` per macro-region inside `ServerLevel.getDataStorage()`, loaded lazily into an LRU cache on demand and dirtied individually only when cells within that shard deviate from equilibrium.
-   - *Scaling & Risk:* Strictly per-dimension (`ServerLevel.getDataStorage()` is already dimension-scoped). Untouched explored chunks generate **zero** files. Active areas stay in fast in-memory `O(1)` cache; inactive shards flush cleanly via Minecraft's native `SavedDataStorage` (`atomicWrite` / `CompletableFuture` IO workers) and can be evicted from memory without losing modifications.
-   - *Migration & Multiplayer:* Codec-driven schema version field makes future migrations clean; strictly server-thread authoritative with zero cross-dimension bleed and native multiplayer support.
+### 5.2 Coordinate Requirements
 
-5. **Custom Binary Region Files (Custom World-Dir IO)**
-   - *Save/Load:* Direct custom `RandomAccessFile` / compressed region format bypassing `SavedDataStorage`.
-   - *Scaling & Risk:* High engineering complexity, higher risk of partial-write corruption, manual shutdown-flush coordination, and custom backup/tooling friction—overkill unless millions of high-frequency mutable nodes overwhelm Codec NBT IO.
+Every geometry implementation must satisfy all of the following invariants:
+1. **Correct negative-coordinate floor division:** Never use Java integer `/` division (which truncates toward zero and doubles the width of cell `0` across `[-S+1 .. +S-1]`). Always use `Math.floorDiv(...)`.
+2. **Dimension isolation:** Every coordinate key carries `ResourceKey<Level>` (or resolves strictly within a dimension-scoped store) so identical `(regionX, regionZ)` values in Overworld, Nether, End, and custom dimensions never collide.
+3. **Zero chunk-loading side effects:** Mapping `(BlockPos -> RegionKey)` is pure integer arithmetic; it must never call `Level.getChunk(...)`, load chunks, or require `isLoaded(...)`.
+4. **Independence from chunk boundaries:** Cell horizontal size $W_{\text{blocks}}$ is configurable (either directly in blocks or as $K \times 16$ blocks for chunk-aligned scales $K \ge 1$); arithmetic operates directly on block coordinates cleanly regardless of whether $W_{\text{blocks}}$ aligns to `16`.
+5. **Deterministic and immutable:** Coordinates are immutable value objects (`record`) with stable `equals`, `hashCode`, `floorMod`-based local offsets, and exact inclusive world block bounds:
+   - `minBlockX = Math.multiplyExact(regionX, horizontalSizeBlocks)` (using checked/long arithmetic for bounds near `int` extremes)
+   - `maxBlockX = minBlockX + horizontalSizeBlocks - 1`
+6. **Valid geometry bounds:** Reject `horizontalSizeBlocks <= 0` (and `verticalSizeBlocks <= 0` when vertical mode is enabled); never coerce invalid scale values to an arbitrary fallback size.
 
-**Storage Verdict:** Sharded Codec-backed `SavedData` (via `ServerLevel.getDataStorage()` and `SavedDataType`) storing **sparse non-equilibrium cells** inside an in-memory LRU cache gives NeoForge-native durability, dimension separation, chunk-unload safety, clean migrations, and bounded RAM/autosave cost on massive multiplayer worlds.
+### 5.3 Exact Transformation Formulas
 
----
+Given valid `horizontalSizeBlocks > 0` (optionally configured as `chunksPerCell * 16` if chunk-multiple units are selected):
 
-## 6. Time and Simulation Considerations
+```text
+regionX = Math.floorDiv(blockX, horizontalSizeBlocks)
+regionZ = Math.floorDiv(blockZ, horizontalSizeBlocks)
 
-To support large multiplayer worlds without per-block or all-chunk tick loops:
+// If optional vertical subdivision is active with verticalSizeBlocks > 0:
+regionY = Math.floorDiv(blockY, verticalSizeBlocks)
+// Otherwise (column-uniform):
+// regionY is omitted (or fixed canonical sentinel 0 in column-only coordinate type)
 
-1. **Lazy Elapsed-Time Evaluation (`lastSimulatedGameTime`):**
-   - Each stateful reservoir record stores the server's monotonic world/game tick timestamp (`lastUpdatedTick`) when last evaluated.
-   - Instead of ticking idle reservoirs every tick, replenishment catch-up over `elapsedTicks = max(0, currentTick - lastUpdatedTick)` runs **lazily** when a cell is queried, modified (ability cast, leakage event, plant action), or visited by nearby players.
-2. **Active-Vicinity / Dirty-Set Bounded Tick:**
-   - Only cells currently actively observed/strained (e.g., containing players, active intoxication zones, or recovering Suffocated Flux near loaded plants) are queued for periodic evaluation on a coarse interval (analogous to `FluxGenerationService.DEFAULT_TICK_INTERVAL`), keeping idle loaded chunks at ~0 CPU cost.
-3. **Unload, Reload, and Restart Continuity:**
-   - Persisting `lastUpdatedTick` inside the cell's Codec snapshot handles chunk unload/reload and server restarts deterministically. If world time skips far ahead (e.g., `/time` or long offline periods), future replenishment rules can clamp catch-up delta (`clamp` / asymptotic equilibrium restoration) cleanly behind the simulation interface—without hardcoding rates or offline caps now.
-4. **Future Policy Separation:**
-   - No replenishment interval, rate constant, decay half-life, or offline cap is decided here; the time-catch-up interface will simply accept `(cellState, elapsedTicks, environmentalContext)` once canon rules are chosen.
+localOffsetX = Math.floorMod(blockX, horizontalSizeBlocks)   // always in [0, horizontalSizeBlocks - 1]
+localOffsetZ = Math.floorMod(blockZ, horizontalSizeBlocks)   // always in [0, horizontalSizeBlocks - 1]
+```
 
----
+And if chunk coordinates `(chunkX = Math.floorDiv(blockX, 16), chunkZ = Math.floorDiv(blockZ, 16))` are used alongside chunk-multiple horizontal size `K`:
+`Math.floorDiv(chunkX, K) == Math.floorDiv(blockX, 16 * K)` holds identically across all positive and negative integers!
 
-## 7. Environmental Interactions Architecture
+### 5.4 Hypothetical Calculation Examples (Illustrative Only — Not Approved Sizes)
 
-### 7.1 Flux Leakage (`FluxLeakageContext` & `FluxLeakageSink`)
+*Disclaimer: The sample sizes `64` blocks (`4` chunks) horizontally and `64` blocks vertically below are strictly arithmetic examples to prove boundary continuity across zero and negative coordinates—they are **NOT** approved Anankeia region dimensions.*
 
-Task C and C.1 already provide:
-- `FluxConsumptionPolicy` -> computes `(effectiveCharge, leakedFlux)` where `0 <= leakedFlux <= actualConsumed`
-- `FluxConsumptionResult` -> includes `leakedFlux()` and `refundableAmount()`
-- `FluxLeakageContext` -> carries `(sourcePlayer, level, position, usageContext, leakedFlux, EnvironmentalReception)`
+Assuming a **hypothetical** horizontal size $W = 64$ blocks (`2D`):
 
-When Task D/E progresses into implementation, the Environmental Flux system can register a `FluxLeakageSink` (or delegate inside a composite sink) that receives `(level, position, leakedFlux)` directly without altering `FluxApi.consumeFlux` personal accounting or Radiant Lance refund semantics. Future dispersal/absorption policies determine whether `(level, position)` receives part or all of `leakedFlux`, updating local supply or accumulation and classifying `EnvironmentalReception` cleanly—**never** assuming `EnvironmentalReception.ACCEPTED` today implies an existing reservoir.
-
-### 7.2 Suffocated Flux
-
-Suffocated Flux is canonically an **environmental accumulation condition**, not a separate Flux substance. In the spatial model (Options B/D), local cell state models supply (`localSupply` / `equilibriumDeviation`) alongside an orthogonal accumulation state (`suffocatedCondition` / accumulation load), keeping it attached to Environmental Flux cleanly without creating a second reservoir system.
-
-### 7.3 Plants & Reconditioning
-
-Future plant reconditioning hooks (block ticks, passive world checks, or custom plant behavior) will query/interact with local Environmental Flux accumulation through dedicated server-side service methods (e.g., `EnvironmentalFluxService` / future `EnvironmentalConditionMutator`), keeping block entities and crops decoupled from internal shard storage.
-
-### 7.4 Deriving Concentration Tiers
-
-`EnvironmentalFluxConcentration` (`LOW`, `NORMAL`, `HIGH`, `EXTREME`, `CRITICAL`) will be resolved from the provider's internal `(field, localSupply, accumulation)` state via an injected tier-classification policy (`TierClassificationPolicy`), keeping numerical thresholds configurable and completely outside `EnvironmentalFluxConcentration` itself.
-
----
-
-## 8. Performance and Scalability Comparison Table
-
-*Note: Complexity and cost indicators below are theoretical estimates; no fabricated runtime benchmarks are claimed.*
-
-| Dimension | Option A: Chunk Reservoirs | Option B: Multi-Chunk Region Grid | Option C: Continuous Field | Option D: Hybrid Model (Recommended) |
+| World `(blockX, blockZ)` | `Math.floorDiv(blockX, 64)` | `Math.floorDiv(blockZ, 64)` | Resulting `(regionX, regionZ)` | Block Span Covered by Cell |
 |---|---|---|---|---|
-| **Spatial Unit** | Fixed `16 × 16` chunk | Configurable $K \times K$ chunks / cell | Coordinate-continuous (`BlockPos` + seed) | Background field + coarse cells + condition layer |
-| **Stored Records (Explored World)** | $O(N_{\text{explored chunks}})$ unless sparse | $O(N_{\text{modified coarse cells}})$ (sparse) | $O(1)$ (stateless) unless deltas stored | $O(N_{\text{modified coarse cells}})$ (sparse) |
-| **Memory Growth** | Scales with all loaded chunks (`getLoadedChunks`) | Bounded by LRU cache of active coarse cells | $O(1)$ static constants | Bounded by LRU cache + lightweight field eval |
-| **Disk Usage** | Distributed in chunk `.mca` NBT headers | Sparse sharded `SavedData`; zero bytes for untouched areas | Zero for pure field | Sparse sharded `SavedData`; untouched areas cost 0 bytes |
-| **Save Frequency & Cost** | Coupled to chunk dirty/unload saves | Only dirty macro-shards saved on autosave (`O(N_dirty)`) | None (or same as deltas) | Only dirty macro-shards saved on autosave |
-| **Query Complexity (Est.)** | $O(1)$ if loaded; chunk-load stall or unavailable if unloaded | $O(1)$ arithmetic cell key + cache/shard lookup | $O(1)$ deterministic math (no disk IO) | $O(1)$ field eval + $O(1)$ cache lookup |
-| **Tick Cost** | Scales poorly across many active chunks | Low (`O(N_active_cells)` + lazy catch-up) | Zero background state tick (stateless) | Low (`O(N_active_cells)` + lazy catch-up) |
-| **Chunk Load Overhead** | Attachment deserialize + init on every chunk load | Zero overhead on untouched chunks | Zero | Zero overhead on untouched chunks |
-| **Borders & Seams** | Sharp `16 × 16` chunk seams; edge-exploitation risk | Reduced seams via larger cells; optional query interpolation | Completely seamless gradients | Natural gradients via field + optional cell smoothing |
-| **Finite Local Supply** | Yes (per chunk) | Yes (per area cell) | No (unless backed by stateful storage) | Yes (native in Layer 2) |
-| **Suffocated Flux Support** | Awkward per-chunk only | Supported inside cell state | Requires separate mutable overlay anyway | Native Layer 3 environmental condition |
-| **Deterministic / Multiplayer** | Server-authoritative per chunk | Server-authoritative, sparse, dimension-clean | Fully deterministic everywhere | Server-authoritative, sparse, dimension-clean |
+| `(0, 0)` | `0` | `0` | `(0, 0)` | `X: [0..63], Z: [0..63]` |
+| `(63, 63)` | `0` | `0` | `(0, 0)` | `X: [0..63], Z: [0..63]` |
+| `(64, 0)` | `1` | `0` | `(1, 0)` | `X: [64..127], Z: [0..63]` |
+| `(-1, -1)` | `-1` | `-1` | `(-1, -1)` | `X: [-64..-1], Z: [-64..-1]` |
+| `(-64, -1)` | `-1` | `-1` | `(-1, -1)` | `X: [-64..-1], Z: [-64..-1]` |
+| `(-65, -65)` | `-2` | `-2` | `(-2, -2)` | `X: [-128..-65], Z: [-128..-65]` |
+| `(-200, 128)` | `-4` | `2` | `(-4, 2)` | `X: [-256..-193], Z: [128..191]` |
+
+Notice how `blockX = 0` starts `[0..63]` and `blockX = -1` starts `[-64..-1]` with exact symmetry—no `128`-block double cell around zero. If a **hypothetical** vertical size $H = 64$ blocks were also active (`3D`), `(blockX = -65, blockY = -1, blockZ = 64)` would yield `(regionX = -2, regionY = -1, regionZ = 1)`, cleanly separating sub-bedrock negative-Y layers from `[0..63]` without special-casing `Y = 0`.
 
 ---
 
-## 9. Technical Recommendation
+## 6. Configuration Contract (Design Specification)
 
-**Technically Recommended Architecture:** **Option D — Hybrid Spatial Model** (backed by **Option B sparse multi-chunk reservoir cells** inside **sharded per-dimension `SavedData`** + **lazy timestamp simulation**), while keeping **Option B alone** as the clean simplified variant if broad background field gradients are not desired.
+Future geometry parameters must enter through server/world-authoritative configuration (`ModConfig.Type.SERVER`)—never client config—without hardcoding unapproved spatial defaults.
 
-### Why This Is Technically Preferred (Separate from Canon)
+### 6.1 Required Configuration Surface
 
-1. **Matches every established canon rule cleanly:**
-   - The deterministic/configurable background layer models seamless **invisible fog & currents** with an **effectively infinite global baseline**.
-   - Sparse coarse cells natively track **finite local supply, depletion, and replenishment** without tying Anankor's world mechanics to Minecraft's arbitrary `16 × 16` build-chunk boundaries.
-   - Modeling **Suffocated Flux** as an environmental condition inside the local cell/overlay avoids inventing a separate Flux substance and cleanly exposes future **plant reconditioning** targets.
-2. **Multiplayer scalability:** Using sparse persistence (only non-equilibrium/dirty regions hit `SavedDataStorage`) ensures exploring 100,000 chunks adds near-zero disk/RAM/autosave cost, while an LRU cache + lazy `lastUpdatedTick` evaluation prevents idle-world CPU lag.
-3. **Preserves Task D contracts:** Implements `EnvironmentalFluxProvider` cleanly behind `EnvironmentalFluxService`, requiring zero breaking changes to callers.
+1. **Horizontal Scale (`regionHorizontalScale`):**
+   - Represents either chunk-multiple count or explicit block span (unit format decided before Task F implementation), or an explicit unconfigured sentinel (`UNCONFIGURED` / `<= 0` / empty).
+2. **Vertical Mode & Optional Vertical Scale (`verticalMode`, `regionVerticalScale`):**
+   - Explicitly separates `UNCONFIGURED`, `COLUMN_UNIFORM`, or future `SUBDIVIDED` (`regionVerticalScale > 0`), without assuming column uniformity or vertical height in advance.
+3. **Validation & Safe Unconfigured Behavior:**
+   - Missing, zero, negative, non-finite, or unconfigured geometry config must **NOT** silently assume a region size (no silent fallback to e.g. 4 chunks or `NORMAL` tier).
+   - When geometry configuration is unconfigured or invalid, log a single clear server diagnostic warning and keep the environmental provider in its safe unavailable state (`EnvironmentalFluxSample.unavailable()`), preserving `UNCONFIGURED` safety guarantees from Task D.
 
-### Trade-Offs of the Recommendation
+### 6.2 Configuration Persistence, World Binding & Geometry Changes
 
-- Slightly higher internal architecture than a raw chunk attachment (needs explicit cell-coordinate indexing, macro-shard LRU lifecycle, and lazy timestamp updates).
-- If the author prefers flat/uniform equilibrium concentration globally outside localized anomalies, Option D collapses cleanly into **Option B** simply by installing a uniform baseline field implementation—no storage rewrite required.
+Region coordinates `(regionX, [regionY,] regionZ)` only remain meaningful relative to the geometry parameters used to write them. Changing scale mid-world without tracking geometry breaks spatial alignment. Therefore, the persistence metadata for a world's Environmental Flux store must record a small header:
 
-*Note: Recommending Option D / B is a software engineering preference for scalability and decoupling—it is **not** an established Anankeia lore rule.*
+- `schema_version` (integer format version)
+- `geometry_spec` (active geometry mode, horizontal scale, vertical mode/scale active when the store was initialized)
 
----
-
-## 10. Decisions Requiring Explicit Author Approval
-
-Before any storage or simulation code is implemented in Task F+, the author should confirm or adjust:
-
-1. **Spatial Model Choice:** Confirm **Option D (Hybrid: baseline field + local coarse cells)** vs. **Option B (Coarse cells only)** vs. **Option A (Chunk reservoirs)**.
-2. **Spatial Area Scale (`K`):** Approximate block/chunk radius representing one "local Environmental Flux area" (and whether vertical Y layers such as underground/surface/high altitude should differ later or start column-uniform).
-3. **Boundary Semantics:** Whether concentration and depletion transitions between adjacent areas should blend smoothly at query time, diffuse over time, or remain cell-discrete.
-4. **Dimension Baseline Behavior:** Whether Overworld, Nether, End, and modded dimensions share a single default equilibrium (`NORMAL` vs. dimension-dependent baseline) once configured.
-5. **Local Reservoir Supply vs. Tier Mapping:** General relationship between finite local supply depletion/surge and the 5 tiers (`LOW`..`CRITICAL`) and relative capacity bounds.
-6. **Replenishment & Offline Catch-Up Rules:** Qualitative pacing of replenishment and whether unloaded areas replenish passively based on elapsed time (or cap at equilibrium).
-7. **Leakage & Chaos Input:** Whether all `FluxConsumptionResult` leakage always enters Environmental Flux (subject to local conditions) or varies by Nature/ability/environment.
-8. **Suffocated Flux Trigger & Effects:** What causes Environmental Flux to enter a Suffocated condition (over-accumulation, stagnation, chaos) and whether it shifts tiers or applies a parallel condition flag.
-9. **Plant Reconditioning Scope:** Whether all vanilla/modded foliage/crops or specific plant tags/conditions recondition Suffocated Flux.
-10. **Intoxication / Overwhelm Exposure:** Which tier(s) (`HIGH`/`EXTREME`/`CRITICAL`) begin triggering dizziness/faintness/intoxication and whether Personal Flux users vs. non-users differ.
+On world load (`ServerLevel` initialization), the server compares active server config against persisted `geometry_spec`:
+- **No prior environmental data exists:** Persist `geometry_spec` alongside the first dirty cell write.
+- **Config matches persisted `geometry_spec`:** Load normally.
+- **Config differs from persisted `geometry_spec`:** Handle explicitly according to a future migration policy rather than silently indexing old cells with new math:
+  1. **Option M1 — World-Bound Lock (Safest default):** Respect the world's persisted `geometry_spec` until an explicit admin/migration action runs, logging a clear mismatch notice.
+  2. **Option M2 — Explicit Remap / Regrid Migration:** If canon guarantees deterministic ratio migration (e.g., splitting or merging aligned reservoirs), migrate persisted records and update `schema_version` / `geometry_spec` cleanly.
+  3. **Option M3 — Schema Reset / Archive:** Bump `schema_version` (or reset un-migrated experimental data) only on explicit schema upgrade or operator command—never silently discard production data.
 
 ---
 
-## 11. Proposed Implementation Roadmap
+## 7. Persistence Feasibility Review (Minecraft `26.2` / NeoForge `26.2.0.95`)
 
-Each step remains modular behind `EnvironmentalFluxProvider` without altering Personal Flux:
+Direct inspection of `minecraft-patched-26.2.0.95.jar` and `neoforge-26.2.0.95-universal.jar` revealed critical constraints in Minecraft's `SavedDataStorage` that invalidate Task E's initial "sharded `SavedData` + external LRU cache" recommendation.
 
-1. **Phase E.1 (Author Sign-Off & Config Schema):** Lock Decisions 1–4; define server configuration for spatial scale/cell size and schema versioning.
-2. **Phase F.1 (Sparse Sharded Cell Storage & Lazy Time Catch-Up):** Implement dimension-scoped sharded `SavedDataType` storage, LRU active cache, `lastUpdatedTick` tracking, and `EnvironmentalFluxProvider` implementation (`queryConcentration` + internal snapshot).
-3. **Phase F.2 (Debug & Inspection Tooling):** Extend `/anankor debug` inspection commands (no gameplay imbalance) to inspect server environmental cells, test tier transitions, and verify save/reload in `runGameTestServer`.
-4. **Phase G (Replenishment, Depletion & Leakage Integration):** Connect finalized replenishment/depletion math and register Environmental Flux absorption with `FluxLeakageSink` (still preserving Personal Flux independence).
-5. **Phase H (Suffocated Flux, Plants & Player Effects):** Implement Suffocated Flux accumulation states, plant reconditioning interactions, and server-side exposure/intoxication effects + optional sensory hooks.
+### 7.1 Inspected Platform Findings
+
+1. **`SavedDataStorage` (`net.minecraft.world.level.storage.SavedDataStorage`, via `ServerLevel.getDataStorage()` -> `ServerChunkCache.getDataStorage()`):**
+   - **Dimension isolation:** Each `ServerLevel` owns its own `SavedDataStorage` rooted at that dimension's `dataFolder`. Dimension isolation is natively satisfied.
+   - **File path mapping (`getDataFile(Identifier)`):** Maps `id` -> `<dimensionDataFolder>/<namespace>/<path>.dat` (`id.withSuffix(".dat").resolveAgainst(dataFolder)` with an absolute-path containment guard).
+   - **NO eviction or unload support (`private final Map<SavedDataType<?>, Optional<SavedData>> cache`):**
+     - `get(SavedDataType)` reads `this.cache.get(type)`. On a miss, it calls `readSavedData(type)` and stores `Optional.ofNullable(loaded)` permanently into `this.cache`—including `Optional.empty()` for non-existent files!
+     - `SavedDataStorage`'s entire public API consists of `computeIfAbsent`, `get`, `set`, `readTagFromDisk`, `scheduleSave`, `saveAndJoin`, and `close`. **There is no `remove`, `unload`, `invalidate`, or eviction method.**
+   - **Why external LRU caching fails with `SavedDataStorage`:** If a mod holds an external LRU cache over dynamically created `SavedDataType` shards and evicts entries from its LRU map, `SavedDataStorage.cache` **still retains strong references** to every `SavedData` instance (and every `SavedDataType` miss!) for the entire runtime of that `ServerLevel`. Memory is **never** freed until server/dimension shutdown, and `collectDirtyTagsToSave()` iterates every entry in `SavedDataStorage.cache` (`forEach`) on every autosave.
+   - **File-count scaling hazard:** Creating one `SavedDataType` per macro-region creates one `.dat` file per touched macro-region inside `data/anankor/...`, causing unbounded directory file growth and unbounded `SavedDataStorage.cache` growth on large multiplayer worlds.
+   - **Async save interaction (`scheduleSave()` & `collectDirtyTagsToSave()`):** On the server thread, `scheduleSave()` synchronously scans `cache` for `isDirty()`, encodes each dirty `SavedData` via `Codec` into an immutable `CompoundTag` snapshot (`encodeUnchecked`), sets `setDirty(false)` immediately on the server thread, and then writes those immutable snapshots asynchronously via `IOUtilities.writeNbtCompressed` + `IOUtilities.atomicWrite` on `pendingWriteFuture`. Thus async IO writes do not race with subsequent server-thread edits, *provided* serialization occurs cleanly on the server thread before handoff.
+
+2. **Chunk Attachments (`LevelChunk implements IAttachmentHolder`):**
+   - Native `.mca` persistence tied directly to chunk load/unload, freeing memory automatically when chunks unload.
+   - Unsuitable as the primary store for coarse multi-chunk cells (Option D Layer 2), because one coarse cell spans multiple chunks and cannot safely anchor itself to a single chunk that might unload independently while sibling chunks remain loaded.
+
+3. **Level Attachments (`Level implements IAttachmentHolder`):**
+   - Dimension-isolated, automatically loaded and saved per `ServerLevel`, **but** keeps the entire attached payload resident in memory for the lifetime of the dimension and serializes monolithically on save. Unbounded growth risk on large worlds unless storing only small metadata (`geometry_spec`, config header).
+
+4. **Minecraft Region Files (`net.minecraft.world.level.chunk.storage.RegionFileStorage`) & Custom Managed Region Storage (`IOUtilities`):**
+   - `RegionFileStorage(RegionStorageInfo, Path, boolean sync)` exposes `read(ChunkPos)`, `write(ChunkPos, CompoundTag)`, `flush()`, and `close()`, packing up to $32 \times 32 = 1024$ compressed NBT slot records inside each `.mca` file in a custom dimension subdirectory (e.g., `<dim>/data/anankor/env_flux_regions/` or custom storage path), completely separate from `SavedDataStorage.cache`!
+   - Alternatively, custom compressed NBT shard files managed directly via `net.minecraft.nbt.NbtIo` and `net.neoforged.neoforge.common.IOUtilities` (`writeNbtCompressed` + `atomicWrite`), hooked into `LevelEvent.Save`, `LevelEvent.Unload`, and `ServerStoppedEvent`, avoid `SavedDataStorage.cache` lock-in altogether.
+
+### 7.2 Corrected Persistence Architecture Decision
+
+Because `SavedDataStorage` **does not support eviction**, the original ADR claim that "sharded `SavedData` + an LRU cache bounds memory" was **incorrect** and is hereby withdrawn.
+
+Two supported strategies remain viable once storage is implemented in Task F+:
+
+| Strategy | How Eviction & Memory Work | File Scaling | Server Save/Unload Integration | Recommendation |
+|---|---|---|---|---|
+| **Strategy P1 — Dedicated Managed Region Storage (`RegionFileStorage` or managed shard files via `IOUtilities`) + Active LRU Cache** | Custom spatial store outside `SavedDataStorage` loads active coarse cells into a bounded LRU cache. Evicting a dirty cell flushes/stages it to disk and drops heap references cleanly. | **Bounded:** `RegionFileStorage` packs `1024` indexed slots per `.mca` file; untouched areas allocate nothing. | Explicit flush/save on `LevelEvent.Save` + `LevelEvent.Unload` + `ServerStoppedEvent` + dirty eviction hook. | **Preferred for large/long-lived multiplayer worlds** where real memory bounding and low file count matter. |
+| **Strategy P2 — Sparse `SavedData` (fixed bucket count or explicit non-evicted registry) + Small World-Metadata Header** | Acknowledge no LRU eviction of `SavedData`; memory scales strictly with **modified non-equilibrium cells only** (untouched areas cost zero bytes). Fixed hash buckets bound `.dat` file count if `SavedDataStorage` is preferred. | **Bounded if bucketed** (`N` files total); **unbounded** if one `.dat` per region. | Automatic via `ServerLevel.getDataStorage()` (`scheduleSave` / `saveAndJoin`). | **Simpler NeoForge-native alternative** if expected modified-cell memory footprint stays small and fixed-bucket autosave overhead is acceptable. |
+
+*Correction recorded:* Future Task F persistence must use **Strategy P1** (true evictable region storage outside `SavedDataStorage`) if bounded heap under exploration is required, or explicitly adopt **Strategy P2** without claiming `SavedDataStorage` eviction works. In both cases, world-level geometry metadata (`geometry_spec`, `schema_version`) can safely live in one tiny per-dimension `SavedData` (or `Level` attachment).
 
 ---
 
-## 12. Risks and Migration Considerations
+## 8. Time Simulation, Interactions & Scalability Considerations
 
-- **Save Schema Evolution:** Include an explicit integer `schema_version` inside shard `Codec`s from day one so future structural changes (e.g., adding Suffocated Flux fields or changing optional defaults) upgrade smoothly via optional Codec fields like `PlayerFluxData` does for Task B legacy saves.
-- **Unresolved Unit / Scale Shifts:** If early test constants are swapped after canon numbers finalize, stored absolute numerical reservoirs could fall out of scale with new thresholds. Mitigate by either storing normalized depletion/accumulation ratios or resetting/versioning experimental dev-world shards on schema bumps.
-- **Hot-Cell Contention & Cross-Border Actions:** Keep all mutations strictly on the server thread inside `ServerLevel` tick/action execution; pass immutable `BlockPos` snapshots; avoid chunk-loading cascades during edge queries (return `UNAVAILABLE` if an off-thread or ungenerated/non-active constraint applies rather than stalling chunk gen).
-- **Personal Flux Contamination Risk:** Never let environmental read/write paths invoke `FluxApi.addFlux` automatically for ordinary players—preserve the Task B/D invariant that Personal Flux and Environmental Flux remain distinct systems.
+### 8.1 Lazy Time Simulation
+
+- Modified Layer 2/Layer 3 records carry `lastUpdatedTick` (server game time).
+- Idle untouched areas run zero per-tick updates; replenishment/recovery catch-up executes lazily over `elapsedTicks` on query or mutation, and active nearby regions tick on a bounded server interval (analogous to `FluxGenerationService.DEFAULT_TICK_INTERVAL`).
+- Exact replenishment rates, intervals, and offline time-gap clamps stay behind a simulation policy interface until canon rules are finalized.
+
+### 8.2 Leakage, Suffocated Flux & Plant Reconditioning
+
+- **Leakage (`FluxLeakageContext` & `FluxLeakageSink`):** Future environmental absorption subscribes via `FluxLeakageSink` using `(level, position, leakedFlux, usageContext)` without touching `FluxApi.consumeFlux` personal accounting or `RadiantLanceAbility` refunds. `EnvironmentalReception.ACCEPTED` stays classification metadata, not proof of an active reservoir.
+- **Suffocated Flux (Layer 3):** Represented as an environmental accumulation condition on the spatial cell/overlay, never a separate resource pool.
+- **Plants & Tiers:** Future plant ticks interact via server service hooks to reduce local accumulation conditions; tier mapping derives `LOW`..`CRITICAL` cleanly from combined Layer 1–3 state behind a configurable classifier.
+
+### 8.3 Qualitative Scalability Summary (Corrected Persistence Model)
+
+With **Option D + Strategy P1 (Managed Evictable Sparse Region Storage)** vs. **Options A–C**:
+- **Untouched terrain:** `O(1)` Layer 1 field evaluation; **0 bytes** on disk and **0 entries** in cell maps.
+- **Explored/active world memory:** Bounded strictly by the active LRU working set (`O(cache_capacity)`), unlike chunk attachments (`O(loaded_chunks)`) or non-evictable `SavedData` shards (`O(all_ever_loaded_shards)`).
+- **Disk file count:** Bounded `.mca` packing via `RegionFileStorage` (or fixed buckets) instead of `1` file per touched region.
+- **Query complexity (estimated):** `O(1)` arithmetic coordinate mapping + `O(1)` cache lookup + `O(1)` Layer 1 field sample, strictly isolated per `ServerLevel` dimension.
+
+---
+
+## 9. Proposed Implementation Roadmap (Updated Post-Approval)
+
+Because **Option D** is approved while **region geometry and numeric canon remain unresolved**, implementation should proceed strictly in gated phases:
+
+1. **Phase E.2 / Author Canon Sign-Off (Prerequisite Gate):** Confirm Region Scale (`horizontalSizeBlocks` / chunk count), 2D column vs. 3D vertical cells, boundary behavior, and basic numerical/qualitative rules for supply, replenishment, Suffocated Flux, and tier mapping.
+2. **Phase F.1 — Geometry & Config Contract:** Implement immutable `EnvironmentalRegionPos` (`Math.floorDiv` / `ResourceKey<Level>`), server config schema with explicit `UNCONFIGURED` state, `geometry_spec` + `schema_version` world binding, and unit/GameTests for negative-coordinate & config edge cases.
+3. **Phase F.2 — Sparse Evictable Storage & Layer 1–3 Provider:** Implement Strategy P1 persistence (e.g., per-dimension `RegionFileStorage` + LRU cache flushing dirty slots on eviction/`LevelEvent.Save`, or bounded `SavedData` buckets if chosen), lazy timestamp tracking, and the live `EnvironmentalFluxProvider`.
+4. **Phase F.3 — Inspection & Debug Tooling:** Extend `/anankor debug` commands to inspect Layer 1–3 state, geometry coordinates, and reload persistence in `runGameTestServer`.
+5. **Phase G — Dynamic Replenishment, Depletion & `FluxLeakageSink` Integration:** Wire finalized replenishment/depletion math and leakage absorption into Layer 2 without altering Personal Flux.
+6. **Phase H — Suffocated Flux, Plant Reconditioning & Exposure Effects:** Connect Layer 3 accumulation triggers, plant reconditioning hooks, player overwhelm effects, and optional sensory perception.
+
+---
+
+## 10. Risks and Migration Considerations
+
+- **No silent `SavedDataStorage` memory leaks:** By explicitly avoiding unbounded dynamic `SavedDataType` registration without eviction, server heap usage stays bounded during long multiplayer exploration sessions.
+- **Configuration mismatch protection:** Binding `geometry_spec` + `schema_version` into persistent dimension metadata prevents silent coordinate misalignment if server admins edit region scale on an existing world.
+- **Atomic dirty flush before eviction/shutdown:** Any future LRU cache eviction of a dirty cell must serialize and write/stage the dirty `CompoundTag` cleanly before dropping the in-memory reference, and flush all pending writes on `LevelEvent.Save` / server stop (`saveAndJoin` / `RegionFileStorage.flush()` + `close()`).
+- **Personal Flux invariant:** No Layer 1–3 read or write path may automatically add Personal Flux (`FluxApi.addFlux`) or weaken `EnvironmentalFluxSample.unavailable()` when unconfigured.
