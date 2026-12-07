@@ -39,11 +39,13 @@ import net.minecraft.server.permissions.PermissionSet;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.attachment.AttachmentSync;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.connection.ConnectionType;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -90,6 +92,10 @@ public final class FluxSystemGameTests {
             registerFn("flux_contextual_ability_sources_and_extensions", FluxSystemGameTests::testContextualAbilitySourcesAndExtensions);
     private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> REFINEMENT_ISOLATION_AND_AUTHORITY =
             registerFn("flux_refinement_isolation_and_server_authority", FluxSystemGameTests::testRefinementIsolationAndServerAuthority);
+    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ACCOUNTING_AND_PREVIEW_SEMANTICS =
+            registerFn("flux_accounting_and_preview_semantics", FluxSystemGameTests::testAccountingAndPreviewSemantics);
+    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> RADIANT_LANCE_REFUND_SEMANTICS =
+            registerFn("flux_radiant_lance_refund_semantics", FluxSystemGameTests::testRadiantLanceRefundSemantics);
 
     private FluxSystemGameTests() {
     }
@@ -118,12 +124,23 @@ public final class FluxSystemGameTests {
         registerTest(event, env, PIPELINE_AND_REJECTIONS);
         registerTest(event, env, CONTEXTUAL_SOURCES_AND_HOOKS);
         registerTest(event, env, REFINEMENT_ISOLATION_AND_AUTHORITY);
+        registerTest(event, env, ACCOUNTING_AND_PREVIEW_SEMANTICS);
+        registerTest(event, env, RADIANT_LANCE_REFUND_SEMANTICS, 60);
     }
 
     private static void registerTest(
             RegisterGameTestsEvent event,
             Holder<TestEnvironmentDefinition<?>> env,
             DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> fnHolder
+    ) {
+        registerTest(event, env, fnHolder, 20);
+    }
+
+    private static void registerTest(
+            RegisterGameTestsEvent event,
+            Holder<TestEnvironmentDefinition<?>> env,
+            DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> fnHolder,
+            int maxTicks
     ) {
         ResourceKey<Consumer<GameTestHelper>> fnKey = fnHolder.getKey();
         if (fnKey == null) {
@@ -133,7 +150,7 @@ public final class FluxSystemGameTests {
                 fnHolder.getId(),
                 new FunctionGameTestInstance(
                         fnKey,
-                        new TestData<>(env, EMPTY_STRUCTURE, 20, 0, true)
+                        new TestData<>(env, EMPTY_STRUCTURE, maxTicks, 0, true)
                 )
         );
     }
@@ -723,5 +740,234 @@ public final class FluxSystemGameTests {
             FluxGenerationService.resetGenerationRefinementHook();
             FluxApi.resetPipelineDefaults();
         }
+    }
+
+    private static void testAccountingAndPreviewSemantics(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = createTestPlayer(level, "flux_accounting_preview");
+        FluxApi.resetPipelineDefaults();
+
+        try {
+            // 1. Neutral policy accounting: 0 leakage, refundable == actualConsumed
+            FluxApi.setCurrentFlux(player, 100.0F);
+            FluxConsumptionResult neutral = FluxApi.consumeFlux(player, FireballAbility.FLUX_USAGE_CONTEXT);
+            helper.assertTrue(neutral.succeeded(), "Neutral consume must succeed");
+            assertApprox(helper, neutral.requestedBaseCost(), 15.0F, "neutral requestedBaseCost");
+            assertApprox(helper, neutral.calculatedCharge(), 15.0F, "neutral calculatedCharge");
+            assertApprox(helper, neutral.actualConsumed(), 15.0F, "neutral actualConsumed");
+            assertApprox(helper, neutral.leakedFlux(), 0.0F, "neutral leakedFlux");
+            assertApprox(helper, neutral.refundableAmount(), 15.0F, "neutral refundableAmount");
+            assertApprox(helper, FluxApi.getCurrentFlux(player), 85.0F, "Flux remaining after neutral consume");
+
+            // 2. Positive leakage is part of actualConsumed, not an extra charge on top
+            FluxConsumptionPolicy leakagePolicy = (p, ctx, provider) ->
+                    new FluxConsumptionPolicy.Calculation(20.0F, 3.0F);
+            List<FluxLeakageContext> sinkEvents = new ArrayList<>();
+            FluxApi.setCurrentFlux(player, 100.0F);
+
+            // Preview first with active leakage policy installed: no mutation, no leakage sink invocation
+            FluxApi.setConsumptionPolicy(leakagePolicy);
+            FluxApi.setLeakageSink(sinkEvents::add);
+
+            FluxConsumptionPreview validPreview = FluxApi.previewConsumption(player, FireballAbility.FLUX_USAGE_CONTEXT);
+            helper.assertTrue(validPreview.affordable(), "Preview must report affordable");
+            helper.assertTrue(validPreview.hasProjectedLeakage(), "Preview carries projected leakage when policy defines it");
+            assertApprox(helper, validPreview.requestedBaseCost(), 15.0F, "preview requestedBaseCost");
+            assertApprox(helper, validPreview.calculatedCharge(), 20.0F, "preview calculatedCharge");
+            assertApprox(helper, validPreview.projectedLeakage(), 3.0F, "preview projectedLeakage");
+            assertApprox(helper, validPreview.projectedNonLeakedFlux(), 17.0F, "preview projectedNonLeakedFlux");
+            helper.assertTrue(validPreview.rejectionReason() == null, "Affordable preview has null rejectionReason");
+            assertApprox(helper, FluxApi.getCurrentFlux(player), 100.0F, "Preview must NOT change stored Flux");
+            helper.assertTrue(sinkEvents.isEmpty(), "Preview must NOT invoke leakage sink");
+            helper.assertTrue(FluxApi.canAfford(player, FireballAbility.FLUX_USAGE_CONTEXT), "canAfford delegates cleanly");
+
+            // Execute actual consumption under the same policy: 20.0 deducted (NOT 23.0), refundable == 17.0
+            FluxConsumptionResult leakedResult = FluxApi.consumeFlux(player, FireballAbility.FLUX_USAGE_CONTEXT);
+            helper.assertTrue(leakedResult.succeeded() && leakedResult.hasLeakage(), "Leaked consume must succeed");
+            assertApprox(helper, leakedResult.calculatedCharge(), 20.0F, "leaked calculatedCharge");
+            assertApprox(helper, leakedResult.actualConsumed(), 20.0F, "leaked actualConsumed");
+            assertApprox(helper, leakedResult.leakedFlux(), 3.0F, "leaked leakedFlux");
+            assertApprox(helper, leakedResult.refundableAmount(), 17.0F, "refundable = actualConsumed - leakedFlux");
+            assertApprox(helper, FluxApi.getCurrentFlux(player), 80.0F, "Leakage is included in deduction, not added on top");
+            helper.assertTrue(sinkEvents.size() == 1, "Consume dispatches leakage sink once");
+
+            // 3. Rejection & invalid leakage accounting guards
+            FluxApi.setCurrentFlux(player, 10.0F);
+            FluxConsumptionPreview unaffordablePreview = FluxApi.previewConsumption(player, FireballAbility.FLUX_USAGE_CONTEXT);
+            helper.assertFalse(unaffordablePreview.affordable(), "Insufficient Flux preview must reject");
+            helper.assertFalse(unaffordablePreview.hasProjectedLeakage(), "Rejected preview has zero projected leakage");
+            assertApprox(helper, unaffordablePreview.calculatedCharge(), 20.0F, "unaffordable preview calculatedCharge");
+            assertApprox(helper, unaffordablePreview.projectedLeakage(), 0.0F, "unaffordable preview projectedLeakage");
+            helper.assertTrue(
+                    unaffordablePreview.rejectionReason() == FluxConsumptionResult.RejectionReason.INSUFFICIENT_FLUX,
+                    "unaffordable preview rejectionReason"
+            );
+            assertApprox(helper, FluxApi.getCurrentFlux(player), 10.0F, "Rejected preview leaves Flux unchanged");
+
+            FluxConsumptionPreview invalidCostPreview = FluxApi.previewConsumption(
+                    player,
+                    FluxUsageContext.abilityActivation(FireballAbility.FLUX_SOURCE_ID, Float.NaN)
+            );
+            helper.assertFalse(invalidCostPreview.affordable(), "NaN preview must reject");
+            helper.assertTrue(
+                    invalidCostPreview.rejectionReason() == FluxConsumptionResult.RejectionReason.INVALID_COST,
+                    "NaN preview rejectionReason"
+            );
+
+            FluxConsumptionResult insufficientConsume = FluxApi.consumeFlux(player, FireballAbility.FLUX_USAGE_CONTEXT);
+            helper.assertFalse(insufficientConsume.succeeded(), "Insufficient consume rejects");
+            assertApprox(helper, insufficientConsume.actualConsumed(), 0.0F, "rejected actualConsumed == 0");
+            assertApprox(helper, insufficientConsume.leakedFlux(), 0.0F, "rejected leakedFlux == 0");
+            assertApprox(helper, insufficientConsume.refundableAmount(), 0.0F, "rejected refundableAmount == 0");
+
+            // Malformed leakage calculations (leaked > effectiveCharge, negative leaked, NaN leaked)
+            for (FluxConsumptionPolicy.Calculation badCalc : List.of(
+                    new FluxConsumptionPolicy.Calculation(10.0F, 12.0F),
+                    new FluxConsumptionPolicy.Calculation(10.0F, -1.0F),
+                    new FluxConsumptionPolicy.Calculation(10.0F, Float.NaN)
+            )) {
+                FluxConsumptionPolicy badPolicy = (p, ctx, prof) -> badCalc;
+                FluxConsumptionPreview badPreview = FluxApi.previewConsumption(
+                        player, FireballAbility.FLUX_USAGE_CONTEXT, badPolicy, FluxRefinementProvider.NEUTRAL);
+                FluxConsumptionResult badResult = FluxApi.consumeFlux(
+                        player, FireballAbility.FLUX_USAGE_CONTEXT, badPolicy, FluxRefinementProvider.NEUTRAL, FluxLeakageSink.NO_OP);
+                helper.assertFalse(badPreview.affordable(), "Invalid leakage preview rejected");
+                helper.assertTrue(badPreview.rejectionReason() == FluxConsumptionResult.RejectionReason.INVALID_COST,
+                        "Invalid leakage preview reason");
+                helper.assertFalse(badResult.succeeded(), "Invalid leakage consume rejected");
+                helper.assertTrue(badResult.rejectionReason() == FluxConsumptionResult.RejectionReason.INVALID_COST,
+                        "Invalid leakage consume reason");
+                assertApprox(helper, badResult.refundableAmount(), 0.0F, "Rejected invalid leakage has 0 refundable");
+            }
+
+            // Direct malformed FluxConsumptionResult / FluxConsumptionPreview invariant checks
+            boolean threwMalformedResult = false;
+            try {
+                FluxConsumptionResult.succeeded(FireballAbility.FLUX_USAGE_CONTEXT, 10.0F, 10.0F, 11.0F);
+            } catch (IllegalArgumentException expected) {
+                threwMalformedResult = true;
+            }
+            helper.assertTrue(threwMalformedResult, "Malformed result claiming leakedFlux > actualConsumed must throw");
+
+            boolean threwMalformedPreview = false;
+            try {
+                FluxConsumptionPreview.affordable(FireballAbility.FLUX_USAGE_CONTEXT, 10.0F, 11.0F);
+            } catch (IllegalArgumentException expected) {
+                threwMalformedPreview = true;
+            }
+            helper.assertTrue(threwMalformedPreview, "Malformed preview claiming projectedLeakage > calculatedCharge must throw");
+
+            helper.succeed();
+        } finally {
+            FluxApi.resetPipelineDefaults();
+        }
+    }
+
+    private static void testRadiantLanceRefundSemantics(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer caster = createTestPlayer(level, "flux_radiant_refund");
+        caster.setPos(Vec3.atBottomCenterOf(helper.absolutePos(new net.minecraft.core.BlockPos(2, 2, 2))));
+        caster.setXRot(0.0F);
+        caster.setYRot(0.0F);
+
+        // Policy charging 0.50 per tick where 0.10 is leaked (0.40 refundable per tick)
+        FluxConsumptionPolicy leakyChargePolicy = (p, ctx, provider) ->
+                new FluxConsumptionPolicy.Calculation(ctx.requestedBaseCost(), ctx.requestedBaseCost() * 0.20F);
+
+        var sequence = helper.startSequence();
+
+        // Phase 1: Incomplete release with leakage refunds ONLY refundable Flux (3 * 0.40 = 1.20), not leaked (0.30)
+        sequence.thenExecute(() -> {
+            FluxApi.resetPipelineDefaults();
+            FluxApi.setConsumptionPolicy(leakyChargePolicy);
+            NatureAssignmentService.assignDebugNature(caster, Nature.LIGHT, false);
+            FluxApi.setCurrentFlux(caster, 100.0F);
+            RadiantLanceAbility.clearCooldown(caster);
+            RadiantLanceAbility.startCharge(caster);
+        });
+        for (int i = 0; i < 3; i++) {
+            sequence.thenExecuteAfter(1, () -> RadiantLanceAbility.onPlayerTickPost(new PlayerTickEvent.Post(caster)));
+        }
+        sequence.thenExecute(() -> {
+            assertApprox(helper, FluxApi.getCurrentFlux(caster), 98.5F, "Phase 1 deducted 1.50 over 3 ticks");
+            RadiantLanceAbility.releaseCharge(caster);
+            assertApprox(helper, FluxApi.getCurrentFlux(caster), 99.7F, "Phase 1 refunds only 1.20 refundable Flux");
+            helper.assertTrue(RadiantLanceAbility.getRemainingCooldownTicks(caster) == 0, "Phase 1 starts no cooldown");
+        });
+
+        // Phase 2: Neutral policy preserves full incomplete cancellation refund
+        sequence.thenExecute(() -> {
+            FluxApi.resetPipelineDefaults();
+            FluxApi.setCurrentFlux(caster, 100.0F);
+            RadiantLanceAbility.startCharge(caster);
+        });
+        for (int i = 0; i < 2; i++) {
+            sequence.thenExecuteAfter(1, () -> RadiantLanceAbility.onPlayerTickPost(new PlayerTickEvent.Post(caster)));
+        }
+        sequence.thenExecute(() -> {
+            assertApprox(helper, FluxApi.getCurrentFlux(caster), 99.0F, "Phase 2 neutral deducted 1.00 over 2 ticks");
+            RadiantLanceAbility.releaseCharge(caster);
+            assertApprox(helper, FluxApi.getCurrentFlux(caster), 100.0F, "Phase 2 neutral refunds full 1.00");
+        });
+
+        // Phase 3: Losing LIGHT Nature mid-charge refunds ONLY refundable Flux (2 * 0.40 = 0.80)
+        sequence.thenExecute(() -> {
+            FluxApi.setConsumptionPolicy(leakyChargePolicy);
+            NatureAssignmentService.assignDebugNature(caster, Nature.LIGHT, false);
+            FluxApi.setCurrentFlux(caster, 100.0F);
+            RadiantLanceAbility.startCharge(caster);
+        });
+        for (int i = 0; i < 2; i++) {
+            sequence.thenExecuteAfter(1, () -> RadiantLanceAbility.onPlayerTickPost(new PlayerTickEvent.Post(caster)));
+        }
+        sequence.thenExecute(() -> {
+            assertApprox(helper, FluxApi.getCurrentFlux(caster), 99.0F, "Phase 3 deducted 1.00 before Nature loss");
+            NatureAssignmentService.assignDebugNature(caster, Nature.FIRE, false);
+        });
+        sequence.thenExecuteAfter(1, () -> {
+            RadiantLanceAbility.onPlayerTickPost(new PlayerTickEvent.Post(caster));
+            helper.assertFalse(RadiantLanceAbility.isCharging(caster), "Phase 3 Nature loss cancels active session");
+            assertApprox(helper, FluxApi.getCurrentFlux(caster), 99.8F, "Phase 3 refunds only 0.80 refundable Flux");
+        });
+
+        // Phase 4: Dimension-change cancellation refunds ONLY refundable Flux (2 * 0.40 = 0.80)
+        sequence.thenExecute(() -> {
+            NatureAssignmentService.assignDebugNature(caster, Nature.LIGHT, false);
+            FluxApi.setCurrentFlux(caster, 100.0F);
+            RadiantLanceAbility.startCharge(caster);
+        });
+        for (int i = 0; i < 2; i++) {
+            sequence.thenExecuteAfter(1, () -> RadiantLanceAbility.onPlayerTickPost(new PlayerTickEvent.Post(caster)));
+        }
+        sequence.thenExecute(() -> {
+            assertApprox(helper, FluxApi.getCurrentFlux(caster), 99.0F, "Phase 4 deducted 1.00 before dimension change");
+            RadiantLanceAbility.onPlayerChangedDimension(
+                    new PlayerEvent.PlayerChangedDimensionEvent(caster, Level.OVERWORLD, Level.NETHER));
+            helper.assertFalse(RadiantLanceAbility.isCharging(caster), "Phase 4 dimension change cancels session");
+            helper.assertTrue(RadiantLanceAbility.getRemainingCooldownTicks(caster) == 0, "Phase 4 starts no cooldown");
+            assertApprox(helper, FluxApi.getCurrentFlux(caster), 99.8F, "Phase 4 refunds only 0.80 refundable Flux");
+        });
+
+        // Phase 5: Reaching MIN_CHARGE_TICKS (10) and firing gives ZERO cancellation refund
+        sequence.thenExecute(() -> {
+            FluxApi.setCurrentFlux(caster, 100.0F);
+            RadiantLanceAbility.startCharge(caster);
+        });
+        for (int i = 0; i < RadiantLanceAbility.MIN_CHARGE_TICKS; i++) {
+            sequence.thenExecuteAfter(1, () -> RadiantLanceAbility.onPlayerTickPost(new PlayerTickEvent.Post(caster)));
+        }
+        sequence.thenExecute(() -> {
+            assertApprox(helper, FluxApi.getCurrentFlux(caster), 95.0F, "Phase 5 deducted 5.00 over 10 ticks");
+            RadiantLanceAbility.releaseCharge(caster);
+            helper.assertTrue(
+                    RadiantLanceAbility.getRemainingCooldownTicks(caster) == RadiantLanceAbility.COOLDOWN_TICKS,
+                    "Phase 5 firing starts cooldown"
+            );
+            assertApprox(helper, FluxApi.getCurrentFlux(caster), 95.0F, "Phase 5 firing gives zero refund");
+            RadiantLanceAbility.clearCooldown(caster);
+            FluxApi.resetPipelineDefaults();
+        });
+
+        sequence.thenSucceed();
     }
 }

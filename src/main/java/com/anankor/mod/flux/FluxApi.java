@@ -111,27 +111,26 @@ public final class FluxApi {
      * without deducting Flux or triggering leakage hooks.
      */
     public static boolean canAfford(ServerPlayer player, FluxUsageContext context) {
-        return previewConsumption(player, context).succeeded();
+        return previewConsumption(player, context).affordable();
     }
 
-    public static FluxConsumptionResult previewConsumption(ServerPlayer player, FluxUsageContext context) {
+    public static FluxConsumptionPreview previewConsumption(ServerPlayer player, FluxUsageContext context) {
         return previewConsumption(player, context, consumptionPolicy, refinementProvider);
     }
 
-    public static FluxConsumptionResult previewConsumption(
+    public static FluxConsumptionPreview previewConsumption(
             ServerPlayer player,
             FluxUsageContext context,
             FluxConsumptionPolicy policy,
             FluxRefinementProvider provider
     ) {
         Evaluation eval = evaluateConsumption(player, context, policy, provider);
-        if (eval.rejection() != null) {
-            return eval.rejection();
+        if (eval.rejectionReason() != null) {
+            return FluxConsumptionPreview.rejected(context, eval.rejectedCharge(), eval.rejectionReason());
         }
         Calculation calculation = eval.calculation();
-        return FluxConsumptionResult.succeeded(
+        return FluxConsumptionPreview.affordable(
                 context,
-                calculation.effectiveCharge(),
                 calculation.effectiveCharge(),
                 calculation.leakedFlux()
         );
@@ -167,31 +166,35 @@ public final class FluxApi {
             FluxLeakageSink sink
     ) {
         Evaluation eval = evaluateConsumption(player, context, policy, provider);
-        if (eval.rejection() != null) {
-            return eval.rejection();
+        if (eval.rejectionReason() != null) {
+            return FluxConsumptionResult.rejected(context, eval.rejectedCharge(), eval.rejectionReason());
         }
 
         Calculation calculation = eval.calculation();
         float effectiveCharge = calculation.effectiveCharge();
-        float leakedFlux = calculation.leakedFlux();
+        float actualConsumed = 0.0f;
 
         if (effectiveCharge > 0.0f) {
             PlayerFluxData current = eval.currentData();
-            player.setData(FluxAttachments.PLAYER_FLUX, current.withCurrentFlux(current.currentFlux() - effectiveCharge));
+            float beforeFlux = current.currentFlux();
+            PlayerFluxData updated = current.withCurrentFlux(beforeFlux - effectiveCharge);
+            player.setData(FluxAttachments.PLAYER_FLUX, updated);
+            actualConsumed = Math.max(0.0f, beforeFlux - updated.currentFlux());
         }
 
-        if (leakedFlux > 0.0f && sink != null && player.level() instanceof ServerLevel serverLevel) {
+        float actualLeaked = Math.min(calculation.leakedFlux(), actualConsumed);
+        if (actualLeaked > 0.0f && sink != null && player.level() instanceof ServerLevel serverLevel) {
             sink.handleLeakage(new FluxLeakageContext(
                     player,
                     serverLevel,
                     player.position(),
                     context,
-                    leakedFlux,
+                    actualLeaked,
                     FluxLeakageContext.EnvironmentalReception.UNSPECIFIED
             ));
         }
 
-        return FluxConsumptionResult.succeeded(context, effectiveCharge, effectiveCharge, leakedFlux);
+        return FluxConsumptionResult.succeeded(context, effectiveCharge, actualConsumed, actualLeaked);
     }
 
     private static Evaluation evaluateConsumption(
@@ -201,22 +204,22 @@ public final class FluxApi {
             FluxRefinementProvider provider
     ) {
         if (context == null || player == null) {
-            return Evaluation.reject(FluxConsumptionResult.rejected(context, 0.0f, RejectionReason.INVALID_CONTEXT));
+            return Evaluation.reject(RejectionReason.INVALID_CONTEXT, 0.0f);
         }
         if (player.level().isClientSide()) {
-            return Evaluation.reject(FluxConsumptionResult.rejected(context, 0.0f, RejectionReason.CLIENT_SIDE));
+            return Evaluation.reject(RejectionReason.CLIENT_SIDE, 0.0f);
         }
 
         float requestedBaseCost = context.requestedBaseCost();
         if (!Float.isFinite(requestedBaseCost) || requestedBaseCost < 0.0f) {
-            return Evaluation.reject(FluxConsumptionResult.rejected(context, 0.0f, RejectionReason.INVALID_COST));
+            return Evaluation.reject(RejectionReason.INVALID_COST, 0.0f);
         }
 
         FluxConsumptionPolicy effectivePolicy = policy != null ? policy : FluxConsumptionPolicy.NEUTRAL;
         FluxRefinementProvider effectiveProvider = provider != null ? provider : FluxRefinementProvider.NEUTRAL;
         Calculation calculation = effectivePolicy.calculate(player, context, effectiveProvider);
         if (calculation == null) {
-            return Evaluation.reject(FluxConsumptionResult.rejected(context, 0.0f, RejectionReason.INVALID_COST));
+            return Evaluation.reject(RejectionReason.INVALID_COST, 0.0f);
         }
 
         float effectiveCharge = calculation.effectiveCharge();
@@ -224,12 +227,12 @@ public final class FluxApi {
         if (!Float.isFinite(effectiveCharge) || effectiveCharge < 0.0f
                 || !Float.isFinite(leakedFlux) || leakedFlux < 0.0f
                 || leakedFlux > effectiveCharge) {
-            return Evaluation.reject(FluxConsumptionResult.rejected(context, 0.0f, RejectionReason.INVALID_COST));
+            return Evaluation.reject(RejectionReason.INVALID_COST, 0.0f);
         }
 
         PlayerFluxData current = getData(player);
         if (effectiveCharge > 0.0f && current.currentFlux() < effectiveCharge) {
-            return Evaluation.reject(FluxConsumptionResult.rejected(context, effectiveCharge, RejectionReason.INSUFFICIENT_FLUX));
+            return Evaluation.reject(RejectionReason.INSUFFICIENT_FLUX, effectiveCharge);
         }
 
         return Evaluation.accept(new Calculation(effectiveCharge, leakedFlux), current);
@@ -314,16 +317,17 @@ public final class FluxApi {
     }
 
     private record Evaluation(
-            FluxConsumptionResult rejection,
+            RejectionReason rejectionReason,
+            float rejectedCharge,
             Calculation calculation,
             PlayerFluxData currentData
     ) {
-        private static Evaluation reject(FluxConsumptionResult result) {
-            return new Evaluation(result, null, null);
+        private static Evaluation reject(RejectionReason reason, float rejectedCharge) {
+            return new Evaluation(reason, rejectedCharge, null, null);
         }
 
         private static Evaluation accept(Calculation calculation, PlayerFluxData data) {
-            return new Evaluation(null, calculation, data);
+            return new Evaluation(null, 0.0f, calculation, data);
         }
     }
 }

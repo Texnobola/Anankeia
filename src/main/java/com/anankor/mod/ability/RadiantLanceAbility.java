@@ -114,7 +114,7 @@ public final class RadiantLanceAbility {
 
         Nature assignedNature = player.getData(NatureAttachments.PLAYER_NATURE).primaryNature().orElse(null);
         if (assignedNature != Nature.LIGHT || session.chargedTicks < MIN_CHARGE_TICKS) {
-            refundFlux(player, session.fluxConsumed);
+            refundFlux(player, session.refundableFlux);
             return;
         }
 
@@ -155,7 +155,7 @@ public final class RadiantLanceAbility {
             FluxConsumptionResult chargeResult = FluxApi.consumeFlux(player, FLUX_CHARGE_TICK_CONTEXT);
             if (chargeResult.succeeded()) {
                 session.chargedTicks++;
-                session.fluxConsumed += chargeResult.actualConsumed();
+                session.refundableFlux += chargeResult.refundableAmount();
                 syncChargeEntity(serverLevel, session.effectEntityId, session.chargedTicks);
             } else {
                 // Out of Flux mid-charge: auto-release if minimum reached, otherwise cancel and refund
@@ -164,7 +164,7 @@ public final class RadiantLanceAbility {
                 if (session.chargedTicks >= MIN_CHARGE_TICKS) {
                     fireBeam(player, serverLevel, session.chargedTicks);
                 } else {
-                    refundFlux(player, session.fluxConsumed);
+                    refundFlux(player, session.refundableFlux);
                 }
             }
         } else {
@@ -246,8 +246,8 @@ public final class RadiantLanceAbility {
             return;
         }
         discardChargeEntity(level, session.effectEntityId);
-        if (refundIncomplete && session.fluxConsumed > 0.0F) {
-            refundFlux(player, session.fluxConsumed);
+        if (refundIncomplete && session.refundableFlux > 0.0F) {
+            refundFlux(player, session.refundableFlux);
         }
     }
 
@@ -308,8 +308,11 @@ public final class RadiantLanceAbility {
         if (!(player.level() instanceof ServerLevel serverLevel)) {
             return 0;
         }
+        Integer cooldownUntil = COOLDOWN_UNTIL_TICK.get(player.getUUID());
+        if (cooldownUntil == null) {
+            return 0;
+        }
         int currentTick = serverLevel.getServer().getTickCount();
-        int cooldownUntil = COOLDOWN_UNTIL_TICK.getOrDefault(player.getUUID(), Integer.MIN_VALUE);
         return Math.max(0, cooldownUntil - currentTick);
     }
 
@@ -346,8 +349,8 @@ public final class RadiantLanceAbility {
         if (fromLevel != null) {
             discardChargeEntity(fromLevel, session.effectEntityId);
         }
-        if (session.fluxConsumed > 0.0F) {
-            refundFlux(player, session.fluxConsumed);
+        if (session.refundableFlux > 0.0F) {
+            refundFlux(player, session.refundableFlux);
         }
     }
 
@@ -361,14 +364,14 @@ public final class RadiantLanceAbility {
         final int startTick;
         int lastProcessedTick;
         int chargedTicks;
-        float fluxConsumed;
+        float refundableFlux;
         final int effectEntityId;
 
-        ChargeSession(int startTick, int lastProcessedTick, int chargedTicks, float fluxConsumed, int effectEntityId) {
+        ChargeSession(int startTick, int lastProcessedTick, int chargedTicks, float refundableFlux, int effectEntityId) {
             this.startTick = startTick;
             this.lastProcessedTick = lastProcessedTick;
             this.chargedTicks = chargedTicks;
-            this.fluxConsumed = fluxConsumed;
+            this.refundableFlux = refundableFlux;
             this.effectEntityId = effectEntityId;
         }
     }
