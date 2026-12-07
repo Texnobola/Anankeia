@@ -11,16 +11,18 @@ import com.anankor.mod.ability.WaterWhipAbility;
 import com.anankor.mod.flux.FluxApi;
 import com.anankor.mod.flux.PlayerFluxData;
 import com.anankor.mod.nature.Nature;
-import com.anankor.mod.nature.NatureAttachments;
+import com.anankor.mod.nature.NatureAssignmentService;
 import com.anankor.mod.nature.PlayerNatureData;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
+import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -42,6 +44,12 @@ public final class AnankorDebugCommands {
     private static final DynamicCommandExceptionType INVALID_FLUX_EXCEPTION = new DynamicCommandExceptionType(
             value -> Component.literal("Invalid Flux amount: " + value)
     );
+    private static final SimpleCommandExceptionType CLEAR_CONFIRM_REQUIRED_EXCEPTION = new SimpleCommandExceptionType(
+            Component.literal("Clearing a Nature deletes the player's assignment. Run '/anankor debug nature clear confirm [<player>]' to proceed.")
+    );
+    private static final DynamicCommandExceptionType NO_NATURE_FOR_REVEAL_EXCEPTION = new DynamicCommandExceptionType(
+            playerName -> Component.literal(playerName + " has no assigned Nature to reveal.")
+    );
 
     private AnankorDebugCommands() {
     }
@@ -61,8 +69,75 @@ public final class AnankorDebugCommands {
                                                         ))
                                                         .executes(ctx -> setNature(
                                                                 ctx.getSource(),
-                                                                StringArgumentType.getString(ctx, "nature")
+                                                                ctx.getSource().getPlayerOrException(),
+                                                                StringArgumentType.getString(ctx, "nature"),
+                                                                false
                                                         ))
+                                                        .then(Commands.literal("reveal")
+                                                                .executes(ctx -> setNature(
+                                                                        ctx.getSource(),
+                                                                        ctx.getSource().getPlayerOrException(),
+                                                                        StringArgumentType.getString(ctx, "nature"),
+                                                                        true
+                                                                ))
+                                                        )
+                                                        .then(Commands.argument("player", EntityArgument.player())
+                                                                .executes(ctx -> setNature(
+                                                                        ctx.getSource(),
+                                                                        EntityArgument.getPlayer(ctx, "player"),
+                                                                        StringArgumentType.getString(ctx, "nature"),
+                                                                        false
+                                                                ))
+                                                                .then(Commands.literal("reveal")
+                                                                        .executes(ctx -> setNature(
+                                                                                ctx.getSource(),
+                                                                                EntityArgument.getPlayer(ctx, "player"),
+                                                                                StringArgumentType.getString(ctx, "nature"),
+                                                                                true
+                                                                        ))
+                                                                )
+                                                        )
+                                                )
+                                        )
+                                        .then(Commands.literal("get")
+                                                .executes(ctx -> getNature(
+                                                        ctx.getSource(),
+                                                        ctx.getSource().getPlayerOrException()
+                                                ))
+                                                .then(Commands.argument("player", EntityArgument.player())
+                                                        .executes(ctx -> getNature(
+                                                                ctx.getSource(),
+                                                                EntityArgument.getPlayer(ctx, "player")
+                                                        ))
+                                                )
+                                        )
+                                        .then(Commands.literal("reveal")
+                                                .executes(ctx -> revealNature(
+                                                        ctx.getSource(),
+                                                        ctx.getSource().getPlayerOrException()
+                                                ))
+                                                .then(Commands.argument("player", EntityArgument.player())
+                                                        .executes(ctx -> revealNature(
+                                                                ctx.getSource(),
+                                                                EntityArgument.getPlayer(ctx, "player")
+                                                        ))
+                                                )
+                                        )
+                                        .then(Commands.literal("clear")
+                                                .executes(ctx -> {
+                                                    throw CLEAR_CONFIRM_REQUIRED_EXCEPTION.create();
+                                                })
+                                                .then(Commands.literal("confirm")
+                                                        .executes(ctx -> clearNature(
+                                                                ctx.getSource(),
+                                                                ctx.getSource().getPlayerOrException()
+                                                        ))
+                                                        .then(Commands.argument("player", EntityArgument.player())
+                                                                .executes(ctx -> clearNature(
+                                                                        ctx.getSource(),
+                                                                        EntityArgument.getPlayer(ctx, "player")
+                                                                ))
+                                                        )
                                                 )
                                         )
                                 )
@@ -94,26 +169,75 @@ public final class AnankorDebugCommands {
         );
     }
 
-    private static int setNature(CommandSourceStack source, String natureId) throws CommandSyntaxException {
-        ServerPlayer player = source.getPlayerOrException();
-        String normalized = natureId.toLowerCase(Locale.ROOT);
-        Nature targetNature = null;
-        for (Nature value : Nature.values()) {
-            if (value.getId().equals(normalized)) {
-                targetNature = value;
-                break;
-            }
-        }
-        if (targetNature == null) {
-            throw INVALID_NATURE_EXCEPTION.create(natureId);
-        }
+    private static int setNature(
+            CommandSourceStack source,
+            ServerPlayer target,
+            String natureId,
+            boolean triggerReveal
+    ) throws CommandSyntaxException {
+        Nature targetNature = NatureAssignmentService.parseNatureId(natureId)
+                .orElseThrow(() -> INVALID_NATURE_EXCEPTION.create(natureId));
 
-        player.setData(NatureAttachments.PLAYER_NATURE, PlayerNatureData.of(targetNature));
-        final Nature applied = targetNature;
+        NatureAssignmentService.AssignmentOutcome outcome =
+                NatureAssignmentService.assignDebugNature(target, targetNature, triggerReveal);
+
         source.sendSuccess(
-                () -> Component.literal("Set Nature to ").append(Component.translatable(applied.getTranslationKey())),
+                () -> Component.literal("[Debug Assignment] Set " + target.getScoreboardName() + "'s Nature to ")
+                        .append(Component.translatable(targetNature.getTranslationKey()))
+                        .append(outcome.revealSent() ? " (reveal triggered)" : ""),
                 false
         );
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int getNature(CommandSourceStack source, ServerPlayer target) {
+        PlayerNatureData data = NatureAssignmentService.getNatureData(target);
+        if (!data.hasNature()) {
+            source.sendSuccess(
+                    () -> Component.literal(target.getScoreboardName()
+                            + "'s Nature: Unassigned (canonical Birth/Race/Fate/Lineage formula not yet finalized)."),
+                    false
+            );
+            return Command.SINGLE_SUCCESS;
+        }
+
+        Nature primary = data.primaryNature().orElseThrow();
+        source.sendSuccess(
+                () -> Component.literal(target.getScoreboardName() + "'s Nature: ")
+                        .append(Component.translatable(primary.getTranslationKey()))
+                        .append(" (" + primary.getId() + ")"),
+                false
+        );
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int revealNature(CommandSourceStack source, ServerPlayer target) throws CommandSyntaxException {
+        if (!NatureAssignmentService.getAssignedNature(target).isPresent()) {
+            throw NO_NATURE_FOR_REVEAL_EXCEPTION.create(target.getScoreboardName());
+        }
+        boolean sent = NatureAssignmentService.triggerRevealIfAssigned(target);
+        source.sendSuccess(
+                () -> Component.literal(sent
+                        ? "[Debug] Triggered Nature Reveal for " + target.getScoreboardName() + "."
+                        : "[Debug] Player has an assigned Nature, but no active reveal channel on this connection."),
+                false
+        );
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int clearNature(CommandSourceStack source, ServerPlayer target) {
+        NatureAssignmentService.AssignmentOutcome outcome = NatureAssignmentService.clearNature(target, true);
+        if (outcome.status() == NatureAssignmentService.Status.NOT_ASSIGNED) {
+            source.sendSuccess(
+                    () -> Component.literal("[Debug] " + target.getScoreboardName() + " is already unassigned."),
+                    false
+            );
+        } else {
+            source.sendSuccess(
+                    () -> Component.literal("[Debug] Cleared Nature assignment for " + target.getScoreboardName() + " (now unassigned)."),
+                    false
+            );
+        }
         return Command.SINGLE_SUCCESS;
     }
 
@@ -185,7 +309,7 @@ public final class AnankorDebugCommands {
 
     private static int showStatus(CommandSourceStack source) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
-        PlayerNatureData natureData = player.getData(NatureAttachments.PLAYER_NATURE);
+        PlayerNatureData natureData = NatureAssignmentService.getNatureData(player);
         PlayerFluxData fluxData = FluxApi.getData(player);
         int fireballCd = FireballAbility.getRemainingCooldownTicks(player);
         int waterWhipCd = WaterWhipAbility.getRemainingCooldownTicks(player);

@@ -5,10 +5,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Handles server-side initial Nature assignment when a player first joins a world.
+ * Handles server-side Nature attachment loading and synchronization across login,
+ * respawn, and dimension transitions.
+ *
+ * <p>Ordinary players without an existing assignment remain unassigned until the canonical
+ * Birth/Race/Fate/Lineage formula is implemented. Login never rolls or overwrites Natures.
  */
 @EventBusSubscriber(modid = anankor.MODID)
 public final class PlayerNatureEvents {
@@ -20,15 +23,22 @@ public final class PlayerNatureEvents {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
+        NatureAssignmentService.ensureLoadedAndSync(player);
+    }
 
-        PlayerNatureData currentData = player.getData(NatureAttachments.PLAYER_NATURE);
-        if (currentData.hasNature()) {
+    @SubscribeEvent
+    public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
+        NatureAssignmentService.syncToClient(player);
+    }
 
-        Nature[] natures = Nature.values();
-        Nature assigned = natures[player.getRandom().nextInt(natures.length)];
-        player.setData(NatureAttachments.PLAYER_NATURE, PlayerNatureData.of(assigned));
-        PacketDistributor.sendToPlayer(player, NatureRevealPayload.INSTANCE);
+    @SubscribeEvent
+    public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        NatureAssignmentService.syncToClient(player);
     }
 }

@@ -38,7 +38,13 @@ public record PlayerNatureData(List<Nature> natures) {
     );
 
     private static final StreamCodec<ByteBuf, Nature> NATURE_STREAM_CODEC =
-            ByteBufCodecs.idMapper(index -> Nature.values()[index], Nature::ordinal);
+            ByteBufCodecs.idMapper(index -> {
+                Nature[] values = Nature.values();
+                if (index < 0 || index >= values.length) {
+                    throw new IllegalArgumentException("Unknown Nature ordinal: " + index);
+                }
+                return values[index];
+            }, Nature::ordinal);
 
     public static final StreamCodec<ByteBuf, PlayerNatureData> STREAM_CODEC =
             StreamCodec.composite(
