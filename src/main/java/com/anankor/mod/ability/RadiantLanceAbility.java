@@ -2,8 +2,11 @@ package com.anankor.mod.ability;
 
 import com.anankor.mod.anankor;
 import com.anankor.mod.flux.FluxApi;
+import com.anankor.mod.flux.FluxConsumptionResult;
+import com.anankor.mod.flux.FluxUsageContext;
 import com.anankor.mod.nature.Nature;
 import com.anankor.mod.nature.NatureAttachments;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -39,7 +42,10 @@ import java.util.UUID;
  */
 @EventBusSubscriber(modid = anankor.MODID)
 public final class RadiantLanceAbility {
+    public static final Identifier FLUX_SOURCE_ID = Identifier.fromNamespaceAndPath(anankor.MODID, "radiant_lance");
     public static final float FLUX_PER_CHARGE_TICK = 0.5F;
+    public static final FluxUsageContext FLUX_CHARGE_TICK_CONTEXT =
+            FluxUsageContext.channeledTick(FLUX_SOURCE_ID, FLUX_PER_CHARGE_TICK);
     public static final int MIN_CHARGE_TICKS = 10;
     public static final int MAX_CHARGE_TICKS = 60;
     public static final float MIN_DAMAGE = 4.0F;
@@ -81,7 +87,7 @@ public final class RadiantLanceAbility {
             return;
         }
 
-        if (!FluxApi.hasFlux(player, FLUX_PER_CHARGE_TICK)) {
+        if (!FluxApi.canAfford(player, FLUX_CHARGE_TICK_CONTEXT)) {
             return;
         }
 
@@ -146,9 +152,10 @@ public final class RadiantLanceAbility {
         session.lastProcessedTick = currentTick;
 
         if (session.chargedTicks < MAX_CHARGE_TICKS) {
-            if (FluxApi.consumeFlux(player, FLUX_PER_CHARGE_TICK)) {
+            FluxConsumptionResult chargeResult = FluxApi.consumeFlux(player, FLUX_CHARGE_TICK_CONTEXT);
+            if (chargeResult.succeeded()) {
                 session.chargedTicks++;
-                session.fluxConsumed += FLUX_PER_CHARGE_TICK;
+                session.fluxConsumed += chargeResult.actualConsumed();
                 syncChargeEntity(serverLevel, session.effectEntityId, session.chargedTicks);
             } else {
                 // Out of Flux mid-charge: auto-release if minimum reached, otherwise cancel and refund

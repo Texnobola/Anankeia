@@ -36,6 +36,10 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.server.permissions.PermissionSet;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.attachment.AttachmentSync;
@@ -45,9 +49,12 @@ import net.neoforged.neoforge.network.connection.ConnectionType;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /**
@@ -77,6 +84,12 @@ public final class FluxSystemGameTests {
             registerFn("flux_all_abilities_compatibility", FluxSystemGameTests::testAbilitiesCompatibility);
     private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> COMMANDS_SYNC_AND_RESPAWN =
             registerFn("flux_debug_commands_sync_and_respawn", FluxSystemGameTests::testCommandsSyncAndRespawn);
+    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PIPELINE_AND_REJECTIONS =
+            registerFn("flux_consumption_pipeline_and_rejections", FluxSystemGameTests::testConsumptionPipelineAndRejections);
+    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> CONTEXTUAL_SOURCES_AND_HOOKS =
+            registerFn("flux_contextual_ability_sources_and_extensions", FluxSystemGameTests::testContextualAbilitySourcesAndExtensions);
+    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> REFINEMENT_ISOLATION_AND_AUTHORITY =
+            registerFn("flux_refinement_isolation_and_server_authority", FluxSystemGameTests::testRefinementIsolationAndServerAuthority);
 
     private FluxSystemGameTests() {
     }
@@ -102,6 +115,9 @@ public final class FluxSystemGameTests {
         registerTest(event, env, INVALID_RATES_AND_CONSUMPTION);
         registerTest(event, env, ABILITIES_COMPATIBILITY);
         registerTest(event, env, COMMANDS_SYNC_AND_RESPAWN);
+        registerTest(event, env, PIPELINE_AND_REJECTIONS);
+        registerTest(event, env, CONTEXTUAL_SOURCES_AND_HOOKS);
+        registerTest(event, env, REFINEMENT_ISOLATION_AND_AUTHORITY);
     }
 
     private static void registerTest(
@@ -398,5 +414,314 @@ public final class FluxSystemGameTests {
         helper.assertTrue(cloned.equals(p1), "Death clone must preserve existing copyOnDeath Flux attributes");
 
         helper.succeed();
+    }
+
+    private static void testConsumptionPipelineAndRejections(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = createTestPlayer(level, "flux_pipeline");
+        FluxApi.resetPipelineDefaults();
+
+        try {
+            // Neutral defaults check
+            FluxRefinementProvider.FluxEfficiencyProfile neutralProfile =
+                    FluxApi.getRefinementProvider().getEfficiencyProfile(player, FireballAbility.FLUX_USAGE_CONTEXT);
+            helper.assertFalse(neutralProfile.configured(), "Neutral refinement profile must start unconfigured");
+            assertApprox(helper, neutralProfile.wasteFactor(), 0.0F, "Neutral waste factor");
+            helper.assertFalse(
+                    FluxApi.canPerceiveLeakage(
+                            player,
+                            new FluxLeakageContext(
+                                    player,
+                                    level,
+                                    Vec3.ZERO,
+                                    FireballAbility.FLUX_USAGE_CONTEXT,
+                                    1.0F,
+                                    FluxLeakageContext.EnvironmentalReception.UNSPECIFIED
+                            )
+                    ),
+                    "Unconfigured sensory policy must hide leakage"
+            );
+
+            // Default policy preserves original cost and does not trigger leakage
+            List<FluxLeakageContext> unexpectedLeakage = new ArrayList<>();
+            FluxApi.setLeakageSink(unexpectedLeakage::add);
+            FluxApi.setCurrentFlux(player, 50.0F);
+
+            FluxConsumptionResult okResult = FluxApi.consumeFlux(player, FireballAbility.FLUX_USAGE_CONTEXT);
+            helper.assertTrue(okResult.succeeded(), "Valid contextual consume must succeed");
+            assertApprox(helper, okResult.requestedBaseCost(), 15.0F, "requestedBaseCost");
+            assertApprox(helper, okResult.calculatedCharge(), 15.0F, "calculatedCharge");
+            assertApprox(helper, okResult.actualConsumed(), 15.0F, "actualConsumed");
+            assertApprox(helper, okResult.leakedFlux(), 0.0F, "neutral leakedFlux");
+            helper.assertFalse(okResult.hasLeakage(), "Neutral policy must report no leakage");
+            helper.assertTrue(okResult.rejectionReason() == null, "Successful result must have null rejectionReason");
+            assertApprox(helper, FluxApi.getCurrentFlux(player), 35.0F, "remaining Flux after contextual consume");
+            helper.assertTrue(unexpectedLeakage.isEmpty(), "Neutral policy must not invoke leakage sink");
+
+            // Backward-compatible legacy consumeFlux behaves identically
+            helper.assertTrue(FluxApi.consumeFlux(player, 5.0F), "Legacy consumeFlux must deduct 5.0");
+            assertApprox(helper, FluxApi.getCurrentFlux(player), 30.0F, "remaining Flux after legacy consume");
+
+            // Zero cost succeeds without deducting
+            FluxConsumptionResult zeroResult = FluxApi.consumeFlux(player, FluxUsageContext.unspecified(0.0F));
+            helper.assertTrue(zeroResult.succeeded(), "Zero cost consume must succeed");
+            assertApprox(helper, zeroResult.actualConsumed(), 0.0F, "zero actualConsumed");
+            assertApprox(helper, FluxApi.getCurrentFlux(player), 30.0F, "Flux unchanged for zero cost");
+
+            // Insufficient Flux rejected cleanly
+            FluxConsumptionResult insufficient = FluxApi.consumeFlux(
+                    player,
+                    FluxUsageContext.abilityActivation(RiftStepAbility.FLUX_SOURCE_ID, 40.0F)
+            );
+            helper.assertFalse(insufficient.succeeded(), "Insufficient Flux must reject");
+            helper.assertTrue(
+                    insufficient.rejectionReason() == FluxConsumptionResult.RejectionReason.INSUFFICIENT_FLUX,
+                    "Insufficient rejection reason"
+            );
+            assertApprox(helper, insufficient.requestedBaseCost(), 40.0F, "rejected requestedBaseCost");
+            assertApprox(helper, insufficient.calculatedCharge(), 40.0F, "rejected calculatedCharge");
+            assertApprox(helper, insufficient.actualConsumed(), 0.0F, "rejected actualConsumed");
+            helper.assertFalse(insufficient.hasLeakage(), "Rejected consume cannot have leakage");
+            assertApprox(helper, FluxApi.getCurrentFlux(player), 30.0F, "Flux untouched on insufficient rejection");
+
+            // Negative, NaN, and infinite costs rejected cleanly
+            for (float badCost : new float[]{-1.0F, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY}) {
+                FluxConsumptionResult badResult = FluxApi.consumeFlux(
+                        player,
+                        FluxUsageContext.abilityActivation(FireballAbility.FLUX_SOURCE_ID, badCost)
+                );
+                helper.assertFalse(badResult.succeeded(), "Invalid cost must reject: " + badCost);
+                helper.assertTrue(
+                        badResult.rejectionReason() == FluxConsumptionResult.RejectionReason.INVALID_COST,
+                        "Invalid cost rejection reason for " + badCost
+                );
+                assertApprox(helper, badResult.actualConsumed(), 0.0F, "no consumption on invalid cost");
+            }
+            assertApprox(helper, FluxApi.getCurrentFlux(player), 30.0F, "Flux untouched after invalid costs");
+
+            // Null player/context rejected with INVALID_CONTEXT
+            FluxConsumptionResult nullContext = FluxApi.consumeFlux(player, (FluxUsageContext) null);
+            helper.assertFalse(nullContext.succeeded(), "Null context must reject");
+            helper.assertTrue(
+                    nullContext.rejectionReason() == FluxConsumptionResult.RejectionReason.INVALID_CONTEXT,
+                    "Null context rejection reason"
+            );
+
+            // Bad policy output (negative or NaN charge) rejected safely
+            FluxConsumptionResult badPolicyResult = FluxApi.consumeFlux(
+                    player,
+                    FireballAbility.FLUX_USAGE_CONTEXT,
+                    (p, ctx, prof) -> new FluxConsumptionPolicy.Calculation(-5.0F, 0.0F),
+                    FluxRefinementProvider.NEUTRAL,
+                    FluxLeakageSink.NO_OP
+            );
+            helper.assertFalse(badPolicyResult.succeeded(), "Negative policy calculation must reject");
+            helper.assertTrue(
+                    badPolicyResult.rejectionReason() == FluxConsumptionResult.RejectionReason.INVALID_COST,
+                    "Negative policy output rejection reason"
+            );
+            assertApprox(helper, FluxApi.getCurrentFlux(player), 30.0F, "Flux untouched after rejected policy output");
+
+            helper.succeed();
+        } finally {
+            FluxApi.resetPipelineDefaults();
+        }
+    }
+
+    private static void testContextualAbilitySourcesAndExtensions(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer caster = createTestPlayer(level, "flux_sources");
+        caster.setPos(Vec3.atBottomCenterOf(helper.absolutePos(new net.minecraft.core.BlockPos(2, 2, 2))));
+        caster.setXRot(0.0F);
+        caster.setYRot(0.0F);
+
+        // Verify exact source identifiers across all 7 abilities
+        helper.assertTrue(FireballAbility.FLUX_SOURCE_ID.toString().equals("anankor:fireball"), "fireball sourceId");
+        helper.assertTrue(WaterWhipAbility.FLUX_SOURCE_ID.toString().equals("anankor:water_whip"), "water_whip sourceId");
+        helper.assertTrue(StoneGuardAbility.FLUX_SOURCE_ID.toString().equals("anankor:stone_guard"), "stone_guard sourceId");
+        helper.assertTrue(RiftStepAbility.FLUX_SOURCE_ID.toString().equals("anankor:rift_step"), "rift_step sourceId");
+        helper.assertTrue(ChainLightningAbility.FLUX_SOURCE_ID.toString().equals("anankor:chain_lightning"), "chain_lightning sourceId");
+        helper.assertTrue(RadiantLanceAbility.FLUX_SOURCE_ID.toString().equals("anankor:radiant_lance"), "radiant_lance sourceId");
+        helper.assertTrue(CursebrandAbility.FLUX_SOURCE_ID.toString().equals("anankor:cursebrand"), "cursebrand sourceId");
+
+        // Verify all 7 contextual descriptors directly
+        List<FluxUsageContext> sevenContexts = List.of(
+                FireballAbility.FLUX_USAGE_CONTEXT,
+                WaterWhipAbility.FLUX_USAGE_CONTEXT,
+                StoneGuardAbility.FLUX_USAGE_CONTEXT,
+                RiftStepAbility.FLUX_USAGE_CONTEXT,
+                ChainLightningAbility.FLUX_USAGE_CONTEXT,
+                RadiantLanceAbility.FLUX_CHARGE_TICK_CONTEXT,
+                CursebrandAbility.FLUX_USAGE_CONTEXT
+        );
+        helper.assertTrue(
+                RadiantLanceAbility.FLUX_CHARGE_TICK_CONTEXT.usageKind() == FluxUsageContext.UsageKind.CHANNELED_TICK,
+                "Radiant Lance uses CHANNELED_TICK usageKind"
+        );
+        for (FluxUsageContext ctx : sevenContexts) {
+            FluxApi.setCurrentFlux(caster, 100.0F);
+            FluxConsumptionResult res = FluxApi.consumeFlux(caster, ctx);
+            helper.assertTrue(res.succeeded() && res.context().sourceId().equals(ctx.sourceId()),
+                    "Contextual consumption preserves sourceId " + ctx.sourceId());
+            assertApprox(helper, res.actualConsumed(), ctx.requestedBaseCost(), "Neutral charge for " + ctx.sourceId());
+        }
+
+        // Capture live source IDs emitted by executing abilities through the installed policy
+        List<Identifier> observedSources = new ArrayList<>();
+        FluxApi.setConsumptionPolicy((p, ctx, provider) -> {
+            observedSources.add(ctx.sourceId());
+            return FluxConsumptionPolicy.NEUTRAL.calculate(p, ctx, provider);
+        });
+
+        Zombie lightningTarget = EntityTypes.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
+        Zombie curseTarget = EntityTypes.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
+        try {
+            if (lightningTarget != null) {
+                Vec3 ahead = caster.getEyePosition().add(caster.getLookAngle().normalize().scale(4.0));
+                lightningTarget.setPos(ahead.x, caster.getY(), ahead.z);
+                level.addFreshEntity(lightningTarget);
+            }
+
+            FluxApi.setCurrentFlux(caster, 100.0F);
+            NatureAssignmentService.assignDebugNature(caster, Nature.FIRE, false);
+            FireballAbility.tryActivate(caster);
+            FireballAbility.clearCooldown(caster);
+
+            NatureAssignmentService.assignDebugNature(caster, Nature.WATER, false);
+            WaterWhipAbility.tryActivate(caster);
+            WaterWhipAbility.clearCooldown(caster);
+
+            NatureAssignmentService.assignDebugNature(caster, Nature.EARTH, false);
+            StoneGuardAbility.tryActivate(caster);
+            StoneGuardAbility.clearCooldown(caster);
+
+            FluxApi.setCurrentFlux(caster, 100.0F);
+            NatureAssignmentService.assignDebugNature(caster, Nature.SPACE, false);
+            RiftStepAbility.tryActivate(caster);
+            RiftStepAbility.clearCooldown(caster);
+
+            if (lightningTarget != null) {
+                Vec3 aheadNow = caster.getEyePosition().add(caster.getLookAngle().normalize().scale(4.0));
+                lightningTarget.setPos(aheadNow.x, caster.getY(), aheadNow.z);
+            }
+            NatureAssignmentService.assignDebugNature(caster, Nature.ELECTRICITY, false);
+            ChainLightningAbility.tryActivate(caster);
+            ChainLightningAbility.clearCooldown(caster);
+
+            NatureAssignmentService.assignDebugNature(caster, Nature.LIGHT, false);
+            RadiantLanceAbility.startCharge(caster);
+            caster.tickCount = 1;
+            RadiantLanceAbility.onPlayerTickPost(new PlayerTickEvent.Post(caster));
+            RadiantLanceAbility.releaseCharge(caster);
+            RadiantLanceAbility.clearCooldown(caster);
+
+            if (curseTarget != null) {
+                Vec3 aheadCurse = caster.getEyePosition().add(caster.getLookAngle().normalize().scale(4.0));
+                curseTarget.setPos(aheadCurse.x, caster.getY(), aheadCurse.z);
+                level.addFreshEntity(curseTarget);
+            }
+            NatureAssignmentService.assignDebugNature(caster, Nature.DARK, false);
+            CursebrandAbility.tryActivate(caster);
+            CursebrandAbility.clearCooldown(caster);
+
+            Set<Identifier> distinctObserved = Set.copyOf(observedSources);
+            helper.assertTrue(distinctObserved.contains(FireballAbility.FLUX_SOURCE_ID), "Fireball emitted sourceId");
+            helper.assertTrue(distinctObserved.contains(WaterWhipAbility.FLUX_SOURCE_ID), "WaterWhip emitted sourceId");
+            helper.assertTrue(distinctObserved.contains(StoneGuardAbility.FLUX_SOURCE_ID), "StoneGuard emitted sourceId");
+            helper.assertTrue(distinctObserved.contains(RiftStepAbility.FLUX_SOURCE_ID), "RiftStep emitted sourceId");
+            helper.assertTrue(distinctObserved.contains(ChainLightningAbility.FLUX_SOURCE_ID), "ChainLightning emitted sourceId");
+            helper.assertTrue(distinctObserved.contains(RadiantLanceAbility.FLUX_SOURCE_ID), "RadiantLance emitted sourceId");
+            helper.assertTrue(distinctObserved.contains(CursebrandAbility.FLUX_SOURCE_ID), "Cursebrand emitted sourceId");
+
+            // Dependency-injected non-neutral test policy verifying leakage context metadata without touching live defaults
+            List<FluxLeakageContext> capturedLeakage = new ArrayList<>();
+            FluxApi.setCurrentFlux(caster, 100.0F);
+            FluxConsumptionResult customResult = FluxApi.consumeFlux(
+                    caster,
+                    FireballAbility.FLUX_USAGE_CONTEXT,
+                    (p, ctx, provider) -> {
+                        FluxRefinementProvider.FluxEfficiencyProfile prof = provider.getEfficiencyProfile(p, ctx);
+                        float leaked = prof.configured() ? ctx.requestedBaseCost() * prof.wasteFactor() : 0.0F;
+                        return new FluxConsumptionPolicy.Calculation(ctx.requestedBaseCost() + leaked, leaked);
+                    },
+                    (p, ctx) -> new FluxRefinementProvider.FluxEfficiencyProfile(true, 0.10F),
+                    capturedLeakage::add
+            );
+            helper.assertTrue(customResult.succeeded() && customResult.hasLeakage(), "Custom policy reports leakage");
+            assertApprox(helper, customResult.actualConsumed(), 16.5F, "custom actualConsumed");
+            assertApprox(helper, customResult.leakedFlux(), 1.5F, "custom leakedFlux");
+            helper.assertTrue(capturedLeakage.size() == 1, "Leakage sink notified once");
+            FluxLeakageContext leaked = capturedLeakage.getFirst();
+            helper.assertTrue(
+                    leaked.sourcePlayer() == caster
+                            && leaked.level() == level
+                            && leaked.sourceId().equals(FireballAbility.FLUX_SOURCE_ID)
+                            && leaked.environmentalReception() == FluxLeakageContext.EnvironmentalReception.UNSPECIFIED,
+                    "Leakage context captures player, level, sourceId, and unspecified reception"
+            );
+            helper.assertFalse(
+                    FluxApi.canPerceiveLeakage(caster, leaked),
+                    "Unconfigured sensory policy hides leakage even when custom leakage occurs"
+            );
+
+            helper.succeed();
+        } finally {
+            FluxApi.resetPipelineDefaults();
+            if (lightningTarget != null) {
+                lightningTarget.discard();
+            }
+            if (curseTarget != null) {
+                curseTarget.discard();
+            }
+        }
+    }
+
+    private static void testRefinementIsolationAndServerAuthority(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = createTestPlayer(level, "flux_refinement_iso");
+        FluxGenerationService.resetGenerationRefinementHook();
+
+        try {
+            // Generation hook fires without changing capacity, generation rate, or usage efficiency
+            AtomicInteger hookCalls = new AtomicInteger();
+            FluxGenerationService.setGenerationRefinementHook((p, ticks) -> {
+                if (p == player && ticks == 10) {
+                    hookCalls.incrementAndGet();
+                }
+            });
+
+            FluxApi.setCurrentFlux(player, 20.0F);
+            FluxApi.setBaseMaxFlux(player, 150.0F);
+            FluxApi.setBaseGenerationPerSecond(player, 8.0F);
+            float added = FluxGenerationService.applyGenerationForTicks(player, 10);
+            assertApprox(helper, added, 4.0F, "10 ticks at 8/s generates 4.0");
+            helper.assertTrue(hookCalls.get() == 1, "Generation refinement hook invoked once");
+
+            // Usage efficiency consumption remains separate from generation & capacity
+            FluxConsumptionResult consumed = FluxApi.consumeFlux(player, WaterWhipAbility.FLUX_USAGE_CONTEXT);
+            helper.assertTrue(consumed.succeeded(), "Water Whip contextual consume succeeds");
+            PlayerFluxData dataAfter = FluxApi.getData(player);
+            assertApprox(helper, dataAfter.currentFlux(), 12.0F, "currentFlux after generation + consume");
+            assertApprox(helper, dataAfter.baseMaxFlux(), 150.0F, "capacity preserved");
+            assertApprox(helper, dataAfter.baseGenerationPerSecond(), 8.0F, "generation rate preserved");
+
+            // Client-side rejection representation remains explicit and zero-deduction
+            FluxConsumptionResult clientRejected = FluxConsumptionResult.rejected(
+                    FireballAbility.FLUX_USAGE_CONTEXT,
+                    0.0F,
+                    FluxConsumptionResult.RejectionReason.CLIENT_SIDE
+            );
+            helper.assertFalse(clientRejected.succeeded(), "Client-side rejection must report failure");
+            helper.assertTrue(
+                    clientRejected.rejectionReason() == FluxConsumptionResult.RejectionReason.CLIENT_SIDE,
+                    "Client-side rejection reason preserved"
+            );
+            assertApprox(helper, clientRejected.actualConsumed(), 0.0F, "Client-side rejection consumes nothing");
+
+            helper.succeed();
+        } finally {
+            FluxGenerationService.resetGenerationRefinementHook();
+            FluxApi.resetPipelineDefaults();
+        }
     }
 }

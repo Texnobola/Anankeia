@@ -2,10 +2,12 @@ package com.anankor.mod.ability;
 
 import com.anankor.mod.anankor;
 import com.anankor.mod.flux.FluxApi;
+import com.anankor.mod.flux.FluxUsageContext;
 import com.anankor.mod.nature.Nature;
 import com.anankor.mod.nature.NatureAttachments;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -37,7 +39,10 @@ import java.util.UUID;
  */
 @EventBusSubscriber(modid = anankor.MODID)
 public final class WaterWhipAbility {
+    public static final Identifier FLUX_SOURCE_ID = Identifier.fromNamespaceAndPath(anankor.MODID, "water_whip");
     public static final float FLUX_COST = 12.0F;
+    public static final FluxUsageContext FLUX_USAGE_CONTEXT =
+            FluxUsageContext.abilityActivation(FLUX_SOURCE_ID, FLUX_COST);
     public static final int COOLDOWN_TICKS = 30;
     public static final double RANGE = 4.5;
     public static final float DAMAGE = 4.0F;
@@ -79,7 +84,8 @@ public final class WaterWhipAbility {
             return;
         }
 
-        if (!FluxApi.hasFlux(player, FLUX_COST) || !FluxApi.consumeFlux(player, FLUX_COST)) {
+        if (!FluxApi.canAfford(player, FLUX_USAGE_CONTEXT)
+                || !FluxApi.consumeFlux(player, FLUX_USAGE_CONTEXT).succeeded()) {
             return;
         }
 

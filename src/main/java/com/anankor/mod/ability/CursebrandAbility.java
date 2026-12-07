@@ -2,8 +2,10 @@ package com.anankor.mod.ability;
 
 import com.anankor.mod.anankor;
 import com.anankor.mod.flux.FluxApi;
+import com.anankor.mod.flux.FluxUsageContext;
 import com.anankor.mod.nature.Nature;
 import com.anankor.mod.nature.NatureAttachments;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -46,7 +48,10 @@ import java.util.UUID;
  */
 @EventBusSubscriber(modid = anankor.MODID)
 public final class CursebrandAbility {
+    public static final Identifier FLUX_SOURCE_ID = Identifier.fromNamespaceAndPath(anankor.MODID, "cursebrand");
     public static final float FLUX_COST = 14.0F;
+    public static final FluxUsageContext FLUX_USAGE_CONTEXT =
+            FluxUsageContext.abilityActivation(FLUX_SOURCE_ID, FLUX_COST);
     public static final int COOLDOWN_TICKS = 140;
     public static final double RANGE = 12.0;
     public static final int DURATION_TICKS = 100;
@@ -84,7 +89,7 @@ public final class CursebrandAbility {
             return;
         }
 
-        if (!FluxApi.hasFlux(player, FLUX_COST)) {
+        if (!FluxApi.canAfford(player, FLUX_USAGE_CONTEXT)) {
             return;
         }
 
@@ -102,7 +107,7 @@ public final class CursebrandAbility {
             return;
         }
 
-        if (!FluxApi.consumeFlux(player, FLUX_COST)) {
+        if (!FluxApi.consumeFlux(player, FLUX_USAGE_CONTEXT).succeeded()) {
             return;
         }
 

@@ -2,8 +2,10 @@ package com.anankor.mod.ability;
 
 import com.anankor.mod.anankor;
 import com.anankor.mod.flux.FluxApi;
+import com.anankor.mod.flux.FluxUsageContext;
 import com.anankor.mod.nature.Nature;
 import com.anankor.mod.nature.NatureAttachments;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
@@ -25,7 +27,10 @@ import java.util.UUID;
  */
 @EventBusSubscriber(modid = anankor.MODID)
 public final class StoneGuardAbility {
+    public static final Identifier FLUX_SOURCE_ID = Identifier.fromNamespaceAndPath(anankor.MODID, "stone_guard");
     public static final float FLUX_COST = 16.0F;
+    public static final FluxUsageContext FLUX_USAGE_CONTEXT =
+            FluxUsageContext.abilityActivation(FLUX_SOURCE_ID, FLUX_COST);
     public static final int COOLDOWN_TICKS = 160;
     public static final int DURATION_TICKS = 60;
     public static final float DAMAGE_REDUCTION = 0.40F;
@@ -61,7 +66,8 @@ public final class StoneGuardAbility {
             return;
         }
 
-        if (!FluxApi.hasFlux(player, FLUX_COST) || !FluxApi.consumeFlux(player, FLUX_COST)) {
+        if (!FluxApi.canAfford(player, FLUX_USAGE_CONTEXT)
+                || !FluxApi.consumeFlux(player, FLUX_USAGE_CONTEXT).succeeded()) {
             return;
         }
 

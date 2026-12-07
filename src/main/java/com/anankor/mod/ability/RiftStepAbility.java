@@ -2,8 +2,10 @@ package com.anankor.mod.ability;
 
 import com.anankor.mod.anankor;
 import com.anankor.mod.flux.FluxApi;
+import com.anankor.mod.flux.FluxUsageContext;
 import com.anankor.mod.nature.Nature;
 import com.anankor.mod.nature.NatureAttachments;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ClipContext;
@@ -25,7 +27,10 @@ import java.util.UUID;
  */
 @EventBusSubscriber(modid = anankor.MODID)
 public final class RiftStepAbility {
+    public static final Identifier FLUX_SOURCE_ID = Identifier.fromNamespaceAndPath(anankor.MODID, "rift_step");
     public static final float FLUX_COST = 20.0F;
+    public static final FluxUsageContext FLUX_USAGE_CONTEXT =
+            FluxUsageContext.abilityActivation(FLUX_SOURCE_ID, FLUX_COST);
     public static final int COOLDOWN_TICKS = 100;
     public static final double MAX_TELEPORT_DISTANCE = 6.0;
 
@@ -58,7 +63,7 @@ public final class RiftStepAbility {
             return;
         }
 
-        if (!FluxApi.hasFlux(player, FLUX_COST)) {
+        if (!FluxApi.canAfford(player, FLUX_USAGE_CONTEXT)) {
             return;
         }
 
@@ -75,7 +80,7 @@ public final class RiftStepAbility {
             return;
         }
 
-        if (!FluxApi.consumeFlux(player, FLUX_COST)) {
+        if (!FluxApi.consumeFlux(player, FLUX_USAGE_CONTEXT).succeeded()) {
             return;
         }
 

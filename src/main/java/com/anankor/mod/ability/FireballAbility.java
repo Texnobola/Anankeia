@@ -2,8 +2,10 @@ package com.anankor.mod.ability;
 
 import com.anankor.mod.anankor;
 import com.anankor.mod.flux.FluxApi;
+import com.anankor.mod.flux.FluxUsageContext;
 import com.anankor.mod.nature.Nature;
 import com.anankor.mod.nature.NatureAttachments;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -25,7 +27,10 @@ import java.util.UUID;
  */
 @EventBusSubscriber(modid = anankor.MODID)
 public final class FireballAbility {
+    public static final Identifier FLUX_SOURCE_ID = Identifier.fromNamespaceAndPath(anankor.MODID, "fireball");
     public static final float FLUX_COST = 15.0F;
+    public static final FluxUsageContext FLUX_USAGE_CONTEXT =
+            FluxUsageContext.abilityActivation(FLUX_SOURCE_ID, FLUX_COST);
     public static final int COOLDOWN_TICKS = 40;
     private static final double SPAWN_FORWARD_OFFSET = 0.85;
 
@@ -54,11 +59,11 @@ public final class FireballAbility {
             return;
         }
 
-        if (!FluxApi.hasFlux(player, FLUX_COST)) {
+        if (!FluxApi.canAfford(player, FLUX_USAGE_CONTEXT)) {
             return;
         }
 
-        if (!FluxApi.consumeFlux(player, FLUX_COST)) {
+        if (!FluxApi.consumeFlux(player, FLUX_USAGE_CONTEXT).succeeded()) {
             return;
         }
 

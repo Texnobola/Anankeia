@@ -1,18 +1,73 @@
 package com.anankor.mod.flux;
 
+import com.anankor.mod.flux.FluxConsumptionPolicy.Calculation;
+import com.anankor.mod.flux.FluxConsumptionResult.RejectionReason;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 
+import java.util.Objects;
+
 /**
  * Public API for querying, consuming, restoring, and modifying player Flux
- * storage capacity and passive generation rate.
- *
- * <p>Note on future efficiency integration: usage efficiency/leakage concerns waste
- * during Flux expenditure and belongs at a dedicated consumption-modifier extension point
- * rather than in passive generation rate calculations.
+ * storage capacity, passive generation rate, and usage consumption pipeline policies.
  */
 public final class FluxApi {
+    private static volatile FluxConsumptionPolicy consumptionPolicy = FluxConsumptionPolicy.NEUTRAL;
+    private static volatile FluxRefinementProvider refinementProvider = FluxRefinementProvider.NEUTRAL;
+    private static volatile FluxLeakageSink leakageSink = FluxLeakageSink.NO_OP;
+    private static volatile FluxSensoryPolicy sensoryPolicy = FluxSensoryPolicy.UNCONFIGURED;
+
     private FluxApi() {
+    }
+
+    public static FluxConsumptionPolicy getConsumptionPolicy() {
+        return consumptionPolicy;
+    }
+
+    public static void setConsumptionPolicy(FluxConsumptionPolicy policy) {
+        consumptionPolicy = Objects.requireNonNull(policy, "policy");
+    }
+
+    public static FluxRefinementProvider getRefinementProvider() {
+        return refinementProvider;
+    }
+
+    public static void setRefinementProvider(FluxRefinementProvider provider) {
+        refinementProvider = Objects.requireNonNull(provider, "provider");
+    }
+
+    public static FluxLeakageSink getLeakageSink() {
+        return leakageSink;
+    }
+
+    public static void setLeakageSink(FluxLeakageSink sink) {
+        leakageSink = Objects.requireNonNull(sink, "sink");
+    }
+
+    public static FluxSensoryPolicy getSensoryPolicy() {
+        return sensoryPolicy;
+    }
+
+    public static void setSensoryPolicy(FluxSensoryPolicy policy) {
+        sensoryPolicy = Objects.requireNonNull(policy, "policy");
+    }
+
+    /**
+     * Restores all pipeline extension points to their neutral, unconfigured defaults.
+     */
+    public static void resetPipelineDefaults() {
+        consumptionPolicy = FluxConsumptionPolicy.NEUTRAL;
+        refinementProvider = FluxRefinementProvider.NEUTRAL;
+        leakageSink = FluxLeakageSink.NO_OP;
+        sensoryPolicy = FluxSensoryPolicy.UNCONFIGURED;
+    }
+
+    public static boolean canPerceiveLeakage(ServerPlayer observer, FluxLeakageContext leakageContext) {
+        if (observer == null || leakageContext == null || observer.level().isClientSide()) {
+            return false;
+        }
+        return sensoryPolicy.canPerceiveLeakage(observer, leakageContext);
     }
 
     public static PlayerFluxData getData(Player player) {
@@ -52,23 +107,132 @@ public final class FluxApi {
     }
 
     /**
-     * Authoritatively checks and consumes Flux on the server with no overdraft allowed.
+     * Checks affordability of a contextual Flux usage request using the active pipeline policy
+     * without deducting Flux or triggering leakage hooks.
+     */
+    public static boolean canAfford(ServerPlayer player, FluxUsageContext context) {
+        return previewConsumption(player, context).succeeded();
+    }
+
+    public static FluxConsumptionResult previewConsumption(ServerPlayer player, FluxUsageContext context) {
+        return previewConsumption(player, context, consumptionPolicy, refinementProvider);
+    }
+
+    public static FluxConsumptionResult previewConsumption(
+            ServerPlayer player,
+            FluxUsageContext context,
+            FluxConsumptionPolicy policy,
+            FluxRefinementProvider provider
+    ) {
+        Evaluation eval = evaluateConsumption(player, context, policy, provider);
+        if (eval.rejection() != null) {
+            return eval.rejection();
+        }
+        Calculation calculation = eval.calculation();
+        return FluxConsumptionResult.succeeded(
+                context,
+                calculation.effectiveCharge(),
+                calculation.effectiveCharge(),
+                calculation.leakedFlux()
+        );
+    }
+
+    /**
+     * Backward-compatible raw Flux consumption method delegating through the neutral pipeline.
      *
      * @return true if the player had enough Flux and it was deducted.
      */
     public static boolean consumeFlux(ServerPlayer player, float amount) {
-        if (!Float.isFinite(amount) || amount < 0.0f) {
-            return false;
+        return consumeFlux(player, FluxUsageContext.unspecified(amount)).succeeded();
+    }
+
+    /**
+     * Authoritatively evaluates and consumes Flux on the server for a named usage context
+     * using the active policy, refinement provider, and leakage sink.
+     */
+    public static FluxConsumptionResult consumeFlux(ServerPlayer player, FluxUsageContext context) {
+        return consumeFlux(player, context, consumptionPolicy, refinementProvider, leakageSink);
+    }
+
+    /**
+     * Authoritative contextual Flux consumption entry point accepting explicit pipeline collaborators.
+     * Enforces server-side execution, non-negative finite cost validation, atomic non-overdraft deduction,
+     * and leakage notification only when positive leaked Flux is actually produced.
+     */
+    public static FluxConsumptionResult consumeFlux(
+            ServerPlayer player,
+            FluxUsageContext context,
+            FluxConsumptionPolicy policy,
+            FluxRefinementProvider provider,
+            FluxLeakageSink sink
+    ) {
+        Evaluation eval = evaluateConsumption(player, context, policy, provider);
+        if (eval.rejection() != null) {
+            return eval.rejection();
         }
-        if (amount == 0.0f) {
-            return true;
+
+        Calculation calculation = eval.calculation();
+        float effectiveCharge = calculation.effectiveCharge();
+        float leakedFlux = calculation.leakedFlux();
+
+        if (effectiveCharge > 0.0f) {
+            PlayerFluxData current = eval.currentData();
+            player.setData(FluxAttachments.PLAYER_FLUX, current.withCurrentFlux(current.currentFlux() - effectiveCharge));
         }
+
+        if (leakedFlux > 0.0f && sink != null && player.level() instanceof ServerLevel serverLevel) {
+            sink.handleLeakage(new FluxLeakageContext(
+                    player,
+                    serverLevel,
+                    player.position(),
+                    context,
+                    leakedFlux,
+                    FluxLeakageContext.EnvironmentalReception.UNSPECIFIED
+            ));
+        }
+
+        return FluxConsumptionResult.succeeded(context, effectiveCharge, effectiveCharge, leakedFlux);
+    }
+
+    private static Evaluation evaluateConsumption(
+            ServerPlayer player,
+            FluxUsageContext context,
+            FluxConsumptionPolicy policy,
+            FluxRefinementProvider provider
+    ) {
+        if (context == null || player == null) {
+            return Evaluation.reject(FluxConsumptionResult.rejected(context, 0.0f, RejectionReason.INVALID_CONTEXT));
+        }
+        if (player.level().isClientSide()) {
+            return Evaluation.reject(FluxConsumptionResult.rejected(context, 0.0f, RejectionReason.CLIENT_SIDE));
+        }
+
+        float requestedBaseCost = context.requestedBaseCost();
+        if (!Float.isFinite(requestedBaseCost) || requestedBaseCost < 0.0f) {
+            return Evaluation.reject(FluxConsumptionResult.rejected(context, 0.0f, RejectionReason.INVALID_COST));
+        }
+
+        FluxConsumptionPolicy effectivePolicy = policy != null ? policy : FluxConsumptionPolicy.NEUTRAL;
+        FluxRefinementProvider effectiveProvider = provider != null ? provider : FluxRefinementProvider.NEUTRAL;
+        Calculation calculation = effectivePolicy.calculate(player, context, effectiveProvider);
+        if (calculation == null) {
+            return Evaluation.reject(FluxConsumptionResult.rejected(context, 0.0f, RejectionReason.INVALID_COST));
+        }
+
+        float effectiveCharge = calculation.effectiveCharge();
+        float leakedFlux = calculation.leakedFlux();
+        if (!Float.isFinite(effectiveCharge) || effectiveCharge < 0.0f
+                || !Float.isFinite(leakedFlux) || leakedFlux < 0.0f
+                || leakedFlux > effectiveCharge) {
+            return Evaluation.reject(FluxConsumptionResult.rejected(context, 0.0f, RejectionReason.INVALID_COST));
+        }
+
         PlayerFluxData current = getData(player);
-        if (current.currentFlux() < amount) {
-            return false;
+        if (effectiveCharge > 0.0f && current.currentFlux() < effectiveCharge) {
+            return Evaluation.reject(FluxConsumptionResult.rejected(context, effectiveCharge, RejectionReason.INSUFFICIENT_FLUX));
         }
-        player.setData(FluxAttachments.PLAYER_FLUX, current.withCurrentFlux(current.currentFlux() - amount));
-        return true;
+
+        return Evaluation.accept(new Calculation(effectiveCharge, leakedFlux), current);
     }
 
     /**
@@ -146,6 +310,20 @@ public final class FluxApi {
         PlayerFluxData updated = current.withBonusGenerationPerSecond(bonusGenerationPerSecond);
         if (!updated.equals(current)) {
             player.setData(FluxAttachments.PLAYER_FLUX, updated);
+        }
+    }
+
+    private record Evaluation(
+            FluxConsumptionResult rejection,
+            Calculation calculation,
+            PlayerFluxData currentData
+    ) {
+        private static Evaluation reject(FluxConsumptionResult result) {
+            return new Evaluation(result, null, null);
+        }
+
+        private static Evaluation accept(Calculation calculation, PlayerFluxData data) {
+            return new Evaluation(null, calculation, data);
         }
     }
 }

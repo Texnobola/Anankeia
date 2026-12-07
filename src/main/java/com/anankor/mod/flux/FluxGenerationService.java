@@ -2,17 +2,38 @@ package com.anankor.mod.flux;
 
 import net.minecraft.server.level.ServerPlayer;
 
+import java.util.Objects;
+
 /**
  * Authoritative server-side service governing personal Flux passive generation.
  *
  * <p>Personal Flux generation depends strictly on the player's own effective generation
  * rate rather than pool capacity, current Flux, or ambient environmental Flux.
+ * Usage efficiency and leakage are intentionally excluded from passive generation.
  */
 public final class FluxGenerationService {
     public static final int DEFAULT_TICK_INTERVAL = 5;
     public static final int TICKS_PER_SECOND = 20;
 
+    private static volatile GenerationRefinementHook generationRefinementHook = GenerationRefinementHook.NO_OP;
+
     private FluxGenerationService() {
+    }
+
+    public static GenerationRefinementHook getGenerationRefinementHook() {
+        return generationRefinementHook;
+    }
+
+    /**
+     * Configures the extension hook notified when server-side generation intervals occur.
+     * Defaults to {@link GenerationRefinementHook#NO_OP} until canon training rules are finalized.
+     */
+    public static void setGenerationRefinementHook(GenerationRefinementHook hook) {
+        generationRefinementHook = Objects.requireNonNull(hook, "hook");
+    }
+
+    public static void resetGenerationRefinementHook() {
+        generationRefinementHook = GenerationRefinementHook.NO_OP;
     }
 
     /**
@@ -41,6 +62,8 @@ public final class FluxGenerationService {
             return 0.0f;
         }
 
+        generationRefinementHook.onGenerationInterval(player, elapsedTicks);
+
         PlayerFluxData data = FluxApi.getData(player);
         if (data.isFull()) {
             return 0.0f;
@@ -51,6 +74,18 @@ public final class FluxGenerationService {
             return 0.0f;
         }
         return FluxApi.addFlux(player, amount);
+    }
+
+    /**
+     * Future extension point enabling finalized training/refinement progression
+     * to adjust generation rates over time without mixing usage efficiency into generation.
+     */
+    @FunctionalInterface
+    public interface GenerationRefinementHook {
+        GenerationRefinementHook NO_OP = (player, elapsedTicks) -> {
+        };
+
+        void onGenerationInterval(ServerPlayer player, int elapsedTicks);
     }
 
     /**
